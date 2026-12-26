@@ -14,8 +14,6 @@ Offline-first, privacy-respecting tools across Android, Web, and Desktop — no 
 
 <br />
 
-<img src="app/src/main/res/drawable-nodpi/img_studio_hero.jpg" alt="DoctorLestrange studio banner" width="100%" />
-
 </div>
 
 ---
