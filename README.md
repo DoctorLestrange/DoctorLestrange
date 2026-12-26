@@ -16,8 +16,6 @@ Offline-first, privacy-respecting tools across Android, Web, and Desktop — no 
 
 </div>
 
----
-
 ## Explore Everything
 
 Most projects are built to solve everyday problems locally — offline-capable by default, lightweight, and open source. Browse the full showcase at **[doctorlestrange.github.io](https://doctorlestrange.github.io/)**, or explore by platform below.
