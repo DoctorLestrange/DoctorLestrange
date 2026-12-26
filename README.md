@@ -80,7 +80,8 @@ All client-side and hosted on GitHub Pages — no uploads, no accounts required.
 
 ---
 
-## About This Repository — The Companion Android App
+<details>
+<summary><b>About This Repository — The Companion Android App</b></summary>
 
 This special profile repository also hosts the source code for the **DoctorLestrange** Android app — a single offline-first hub for installing and updating my Android releases, launching my GitHub Pages web apps full-screen, and browsing repositories on mobile.
 
@@ -182,6 +183,8 @@ Required secrets under `Settings → Secrets and variables → Actions`: `KEYSTO
 git tag v0.1.0
 git push origin v0.1.0
 ```
+
+</details>
 
 </details>
 
