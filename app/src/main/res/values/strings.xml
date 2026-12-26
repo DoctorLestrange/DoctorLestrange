@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">DoctorLestrange</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_store">Apps</string>
+    <string name="nav_web">Web</string>
+    <string name="nav_repos">Repos</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_share">Share</string>
+    <string name="studio_site_title">DoctorLestrange Portfolio</string>
+    <string name="studio_site_subtitle">Official hub · doctorlestrange.github.io</string>
+    <string name="content_desc_avatar">DoctorLestrange GitHub avatar</string>
+    <string name="content_desc_hero_bg">Studio geometric background</string>
+    <string name="content_desc_back">Navigate back</string>
+    <string name="content_desc_pin">Pin or unpin favorite</string>
+    <string name="content_desc_clear_search">Clear search query</string>
+    <string name="content_desc_web_menu">Web app quick actions</string>
+</resources>

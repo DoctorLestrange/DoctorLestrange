@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Exclude optional GitHub token (DataStore) and downloaded APK caches from cloud backup -->
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="file" path="apks/" />
+    <exclude domain="external" path="Download/apks/" />
+    <exclude domain="database" path="doctorlestrange_cache.db" />
+    <exclude domain="database" path="doctorlestrange_cache.db-shm" />
+    <exclude domain="database" path="doctorlestrange_cache.db-wal" />
+</full-backup-content>

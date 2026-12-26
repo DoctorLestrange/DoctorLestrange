@@ -1,0 +1,96 @@
+package com.doctorlestrange.store.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Default Dark Graphite Studio Palette
+val GraphiteBackground = Color(0xFF0F1115)
+val GraphiteSurfaceLowest = Color(0xFF0B0D10)
+val GraphiteSurfaceLow = Color(0xFF161920)
+val GraphiteSurface = Color(0xFF1A1E26)
+val GraphiteSurfaceContainer = Color(0xFF1E222B)
+val GraphiteSurfaceHigh = Color(0xFF262B36)
+val GraphiteSurfaceHighest = Color(0xFF2F3542)
+val GraphiteOutline = Color(0xFF3E4656)
+val GraphiteOutlineVariant = Color(0xFF2A303C)
+val GraphiteOnSurface = Color(0xFFE6E9EF)
+val GraphiteOnSurfaceVariant = Color(0xFF9AA3B2)
+
+// AMOLED Obsidian Palette
+val AmoledBackground = Color(0xFF000000)
+val AmoledSurfaceLow = Color(0xFF0A0C0F)
+val AmoledSurface = Color(0xFF0F1216)
+val AmoledSurfaceContainer = Color(0xFF14171D)
+val AmoledSurfaceHigh = Color(0xFF1C2029)
+val AmoledOutlineVariant = Color(0xFF232833)
+
+// Editorial Daylight Palette (Light)
+val DaylightBackground = Color(0xFFF6F7F9)
+val DaylightSurfaceLowest = Color(0xFFFFFFFF)
+val DaylightSurfaceLow = Color(0xFFFFFFFF)
+val DaylightSurface = Color(0xFFECEEF3)
+val DaylightSurfaceContainer = Color(0xFFEFF1F5)
+val DaylightSurfaceHigh = Color(0xFFE5E8EF)
+val DaylightSurfaceHighest = Color(0xFFD9DDE6)
+val DaylightOutline = Color(0xFFBAC2CF)
+val DaylightOutlineVariant = Color(0xFFDDE1E8)
+val DaylightOnSurface = Color(0xFF12161F)
+val DaylightOnSurfaceVariant = Color(0xFF555E6E)
+
+// Terminal Phosphor Palette
+val TerminalBackground = Color(0xFF0A0F0D)
+val TerminalSurfaceLow = Color(0xFF0F1613)
+val TerminalSurface = Color(0xFF131C18)
+val TerminalSurfaceContainer = Color(0xFF16211C)
+val TerminalSurfaceHigh = Color(0xFF1E2C25)
+val TerminalOutlineVariant = Color(0xFF23362D)
+val TerminalOnSurface = Color(0xFFDCF2E5)
+val TerminalOnSurfaceVariant = Color(0xFF88A997)
+
+// Semantic Accents
+val AccentCobalt = Color(0xFF7AA2F7)
+val AccentCobaltLight = Color(0xFF2E5FD1)
+val AccentEmerald = Color(0xFF56C2A6)
+val AccentEmeraldLight = Color(0xFF177E66)
+val AccentAmber = Color(0xFFE5A952)
+val AccentAmberLight = Color(0xFFB56E0C)
+val AccentViolet = Color(0xFFAB87F5)
+val AccentVioletLight = Color(0xFF6B3FD1)
+val AccentCoral = Color(0xFFF26D7D)
+val AccentCoralLight = Color(0xFFC4374A)
+val AccentNeutral = Color(0xFFD0D5DE)
+val AccentNeutralLight = Color(0xFF3E4652)
+val AccentPhosphor = Color(0xFF4ADE80)
+
+// Status Colors
+val StatusLiveDark = Color(0xFF56C2A6)
+val StatusLiveLight = Color(0xFF127A62)
+val StatusUpdateDark = Color(0xFFE5A952)
+val StatusUpdateLight = Color(0xFFB4690E)
+val StatusErrorDark = Color(0xFFF26D7D)
+val StatusErrorLight = Color(0xFFBA2D3E)
+val StatusArchivedDark = Color(0xFF8B95A5)
+val StatusArchivedLight = Color(0xFF5F6878)
+
+// GitHub language dot colors
+fun languageColor(language: String?): Color = when (language?.lowercase()) {
+    "kotlin" -> Color(0xFFA97BFF)
+    "java" -> Color(0xFFB07219)
+    "typescript" -> Color(0xFF3178C6)
+    "javascript" -> Color(0xFFF1E05A)
+    "rust" -> Color(0xFFDEA584)
+    "python" -> Color(0xFF3572A5)
+    "html" -> Color(0xFFE34C26)
+    "css" -> Color(0xFF663399)
+    "c" -> Color(0xFF7E8694)
+    "c++" -> Color(0xFFF34B7D)
+    "c#" -> Color(0xFF178600)
+    "go" -> Color(0xFF00ADD8)
+    "shell", "bash" -> Color(0xFF89E051)
+    "dart" -> Color(0xFF00B4AB)
+    "swift" -> Color(0xFFF05138)
+    "vue" -> Color(0xFF41B883)
+    "svelte" -> Color(0xFFFF3E00)
+    "scss" -> Color(0xFFC6538C)
+    "gradle" -> Color(0xFF02303A)
+    else -> Color(0xFF7A8599)
+}

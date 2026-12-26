@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a crash, bug, or unexpected behavior in DoctorLestrange
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open DoctorLestrange
+        2. Go to ...
+        3. Tap ...
+        4. Observe error
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      placeholder: e.g. v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version & device
+      placeholder: e.g. Android 15 · Pixel 8
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs (optional)
+      description: Please remove any personal tokens or private data before pasting.

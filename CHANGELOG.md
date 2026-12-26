@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to **DoctorLestrange** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-26
+
+### Added
+- **Home Dashboard**: Live profile card, 2×2 studio stats strip, update alert banner, quick-launch live web apps carousel, and recently updated repositories list with pull-to-refresh.
+- **Android App Store**: Lists exclusively repositories that publish Android `.apk` release assets, with ABI-aware APK selection, direct downloads, in-place installs/updates, self-update detection for `DoctorLestrange`, automatic installed-app matching, and a **Link Installed** app picker.
+- **SHA-256 APK Integrity Verification**: Supports GitHub Releases API `digest` fields and sidecar checksum files (`.sha256`, `SHA256SUMS.txt`, GNU/BSD formats) with constant-time verification and pre-install re-verification, plus optional strict "Require checksum" mode.
+- **Chromeless Web App Launcher**: Full-screen embedded WebView for `doctorlestrange.github.io` and verified GitHub Pages apps with draggable quick menu, keep-screen-on, optional Android 13+ algorithmic dark mode, `window.print()` bridging, `blob:`/`data:` file export via SAF, file chooser support, JS dialog modals, and automatic renderer crash recovery.
+- **Repository Explorer & Detail View**: Search, filter (Web App, Has Release, Language), sort, pin favorites, browse releases and assets, and read GitHub-flavored Markdown READMEs (tables, callouts, task lists, nested lists, copyable code blocks).
+- **Themes & Settings**: Five studio themes (Material You, Dark Graphite, AMOLED Obsidian, Editorial Daylight, Terminal Phosphor), 6 accent presets, comfortable/compact card density, configurable start tab and cache TTL, optional local GitHub Personal Access Token for 5,000 req/hr quota, and cache/APK management controls.
+- **Offline-First Storage**: Room cache (with v1→v2 migration and transactional sync merges) plus corruption-safe DataStore preferences, with cloud backup exclusions for tokens, cached DB, and downloaded APKs.
+- **GitHub Actions CI & Release Workflows**: Automated unit tests, Android Lint, signed R8-minified APK builds, `apksigner` verification, and `.sha256` / `SHA256SUMS.txt` release publishing from SemVer tags.
+- **Adaptive Monochrome Icon**: Vector silhouette for Android 13+ themed launcher icons and `drawable-nodpi` bitmap placement.
+
+### Security
+- Disabled cleartext HTTP traffic (`usesCleartextTraffic="false"`) and enforced HTTPS across all redirect hops for downloads and checksum files.
+- Hardened embedded WebView (no file access, no mixed content, no third-party cookies, no auto popups, origin-checked JS bridge, off-main-thread bounded `data:` URL decoding).
+- Guarded against overlapping download temp-file races, path traversal, oversized filenames, and invalid package names.

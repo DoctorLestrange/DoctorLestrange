@@ -1,0 +1,38 @@
+# Gradle / Kotlin / Android build artifacts
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine & IDE configuration
+local.properties
+*.iml
+.idea/
+.vscode/
+.android-preview/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Signing keys, secrets & credentials (NEVER COMMIT)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing-credentials.txt
+*.base64.txt
+.env
+.env.*
+google-services.json
+
+# Generated APK / AAB artifacts in repo root or misc folders
+*.apk
+*.aab
+*.apks
+*.idsig
