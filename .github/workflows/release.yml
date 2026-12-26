@@ -168,11 +168,28 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          ./gradlew testDebugUnitTest lintDebug assembleRelease \
-            -PversionName="${{ steps.meta.outputs.version_name }}" \
-            -PversionCode="${{ steps.meta.outputs.version_code }}" \
-            --stacktrace \
-            --no-configuration-cache
+          LOG_FILE="$RUNNER_TEMP/gradle-release.log"
+          for attempt in 1 2 3; do
+            echo "Gradle attempt $attempt/3..."
+            set +e
+            ./gradlew testDebugUnitTest lintDebug assembleRelease \
+              -PversionName="${{ steps.meta.outputs.version_name }}" \
+              -PversionCode="${{ steps.meta.outputs.version_code }}" \
+              --stacktrace \
+              --no-configuration-cache 2>&1 | tee "$LOG_FILE"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [[ $status -eq 0 ]]; then
+              exit 0
+            fi
+            if (( attempt < 3 )) && grep -Eq "status code (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|Could not GET" "$LOG_FILE"; then
+              wait_sec=$((attempt * 20))
+              echo "::warning::Transient dependency download error on attempt $attempt; retrying in ${wait_sec}s..."
+              sleep "$wait_sec"
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Verify signature and prepare release assets
         run: |

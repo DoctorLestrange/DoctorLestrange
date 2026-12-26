@@ -58,7 +58,26 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests and Android Lint
-        run: ./gradlew testDebugUnitTest lintDebug --stacktrace --no-configuration-cache
+        run: |
+          set -euo pipefail
+          LOG_FILE="$RUNNER_TEMP/gradle-ci.log"
+          for attempt in 1 2 3; do
+            echo "Gradle attempt $attempt/3..."
+            set +e
+            ./gradlew testDebugUnitTest lintDebug --stacktrace --no-configuration-cache 2>&1 | tee "$LOG_FILE"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [[ $status -eq 0 ]]; then
+              exit 0
+            fi
+            if (( attempt < 3 )) && grep -Eq "status code (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|Could not GET" "$LOG_FILE"; then
+              wait_sec=$((attempt * 20))
+              echo "::warning::Transient dependency download error on attempt $attempt; retrying in ${wait_sec}s..."
+              sleep "$wait_sec"
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Upload Lint report
         if: always()

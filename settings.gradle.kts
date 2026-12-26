@@ -18,6 +18,12 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    // Official Google Cloud mirror of Maven Central avoids HTTP 429 rate limits on shared CI IPs;
+    // falls back to mavenCentral() automatically if a brand-new artifact has not replicated yet.
+    maven {
+      name = "GoogleMavenCentralMirror"
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
   }
 }
