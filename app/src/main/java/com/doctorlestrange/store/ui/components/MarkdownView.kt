@@ -333,7 +333,7 @@ private fun MarkdownQuote(
     val containerColor = if (callout != null) {
         accentColor.copy(alpha = 0.11f)
     } else {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
     }
 
     Row(

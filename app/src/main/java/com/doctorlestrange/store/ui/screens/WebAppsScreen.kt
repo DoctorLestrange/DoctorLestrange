@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -55,7 +55,6 @@ import com.doctorlestrange.store.ui.components.SectionHeader
 import com.doctorlestrange.store.ui.components.StatusPill
 import com.doctorlestrange.store.ui.components.StudioCard
 import com.doctorlestrange.store.ui.theme.LocalStudioColors
-import com.doctorlestrange.store.ui.theme.StatusLiveDark
 import com.doctorlestrange.store.ui.theme.rememberStudioHaptics
 import com.doctorlestrange.store.ui.viewmodel.WebAppsUiState
 import com.doctorlestrange.store.util.Formatters
@@ -106,6 +105,11 @@ fun WebAppsScreen(
         // Featured Studio Portfolio Site
         item {
             val shape = RoundedCornerShape(20.dp)
+            val heroAccent = if (studio.isDark) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                lerp(MaterialTheme.colorScheme.primary, Color.White, 0.52f)
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,7 +117,7 @@ fun WebAppsScreen(
                     .clip(shape),
                 shape = shape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, studio.statusLive.copy(alpha = 0.35f))
+                border = BorderStroke(1.dp, heroAccent.copy(alpha = 0.42f))
             ) {
                 Box {
                     AsyncImage(
@@ -142,7 +146,7 @@ fun WebAppsScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StatusPill(text = "OFFICIAL HUB", color = StatusLiveDark, leadingDot = true)
+                        StatusPill(text = "OFFICIAL HUB", color = heroAccent, leadingDot = true)
                         Text(
                             text = stringResource(R.string.studio_site_title),
                             style = MaterialTheme.typography.headlineSmall,
@@ -158,10 +162,6 @@ fun WebAppsScreen(
                                 haptics.confirm()
                                 onLaunchWebApp(null, "DoctorLestrange", GitHubClient.PORTFOLIO_URL)
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = studio.statusLive,
-                                contentColor = studio.onStatusLive
-                            ),
                             modifier = Modifier.testTag("launch_official_site_button")
                         ) {
                             Icon(Icons.Rounded.RocketLaunch, null, modifier = Modifier.size(18.dp))
@@ -270,7 +270,6 @@ private fun WebAppItemCard(
     onOpenRepo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val studio = LocalStudioColors.current
     val displayHost = (item.repo.pagesUrl ?: "").removePrefix("https://").removePrefix("http://").trimEnd('/')
 
     StudioCard(
@@ -288,13 +287,13 @@ private fun WebAppItemCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(studio.statusLive.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Public,
                     contentDescription = null,
-                    tint = studio.statusLive,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -310,7 +309,7 @@ private fun WebAppItemCard(
                 Text(
                     text = displayHost,
                     style = MaterialTheme.typography.labelSmall,
-                    color = studio.statusLive,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -362,12 +361,12 @@ private fun WebAppItemCard(
                 Surface(
                     onClick = onLaunch,
                     shape = RoundedCornerShape(10.dp),
-                    color = studio.statusLive.copy(alpha = 0.16f)
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = "Launch",
                         style = MaterialTheme.typography.labelLarge,
-                        color = studio.statusLive,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }

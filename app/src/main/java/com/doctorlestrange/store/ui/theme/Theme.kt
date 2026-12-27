@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -28,10 +29,10 @@ import androidx.core.view.WindowCompat
 
 enum class AppThemeMode(val id: String, val label: String, val subtitle: String, val isDark: Boolean) {
     MATERIAL_YOU("material_you", "Material You", "Follows device wallpaper colors", true),
-    DARK_GRAPHITE("dark_graphite", "Dark Graphite", "Matte charcoal & cobalt studio", true),
+    DARK_GRAPHITE("dark_graphite", "Dark Graphite", "Matte charcoal studio", true),
     AMOLED_OBSIDIAN("amoled_obsidian", "AMOLED Obsidian", "True black high-contrast OLED", true),
     EDITORIAL_DAYLIGHT("editorial_daylight", "Editorial Daylight", "Crisp light surface & slate ink", false),
-    TERMINAL_PHOSPHOR("terminal_phosphor", "Terminal Phosphor", "Deep pine slate & crisp green", true);
+    TERMINAL_PHOSPHOR("terminal_phosphor", "Terminal Phosphor", "Deep pine slate studio", true);
 
     companion object {
         fun fromId(id: String?): AppThemeMode = entries.firstOrNull { it.id == id } ?: MATERIAL_YOU
@@ -117,26 +118,51 @@ val StudioShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp)
 )
 
+/**
+ * Builds an opaque tonal container color and a high-contrast foreground color for Material 3
+ * roles (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, `errorContainer`).
+ */
+private fun tonalContainerPair(
+    surfaceBase: Color,
+    accent: Color,
+    isDark: Boolean
+): Pair<Color, Color> {
+    val container = if (isDark) {
+        lerp(surfaceBase, accent, 0.20f)
+    } else {
+        lerp(surfaceBase, accent, 0.13f)
+    }
+    val onContainer = if (isDark) {
+        lerp(accent, Color.White, 0.30f)
+    } else {
+        lerp(accent, Color.Black, 0.28f)
+    }
+    return container to onContainer
+}
+
 private fun buildDaylightScheme(accent: AppAccentPreset): Pair<ColorScheme, ExtendedStudioColors> {
     val primary = accent.lightColor
     val onPrimary = contrastingOnColor(primary)
+    val (accentContainer, onAccentContainer) = tonalContainerPair(DaylightSurfaceLowest, primary, isDark = false)
+    val (tertiaryContainer, onTertiaryContainer) = tonalContainerPair(DaylightSurfaceLowest, StatusUpdateLight, isDark = false)
+    val (errorContainer, onErrorContainer) = tonalContainerPair(DaylightSurfaceLowest, StatusErrorLight, isDark = false)
     val scheme = lightColorScheme(
         primary = primary,
         onPrimary = onPrimary,
-        primaryContainer = primary.copy(alpha = 0.14f),
-        onPrimaryContainer = primary,
-        secondary = StatusLiveLight,
-        onSecondary = contrastingOnColor(StatusLiveLight),
-        secondaryContainer = StatusLiveLight.copy(alpha = 0.14f),
-        onSecondaryContainer = StatusLiveLight,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = onAccentContainer,
+        secondary = primary,
+        onSecondary = onPrimary,
+        secondaryContainer = accentContainer,
+        onSecondaryContainer = onAccentContainer,
         tertiary = StatusUpdateLight,
         onTertiary = contrastingOnColor(StatusUpdateLight),
-        tertiaryContainer = StatusUpdateLight.copy(alpha = 0.16f),
-        onTertiaryContainer = StatusUpdateLight,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
         error = StatusErrorLight,
         onError = contrastingOnColor(StatusErrorLight),
-        errorContainer = StatusErrorLight.copy(alpha = 0.12f),
-        onErrorContainer = StatusErrorLight,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
         background = DaylightBackground,
         onBackground = DaylightOnSurface,
         surface = DaylightSurfaceLow,
@@ -168,23 +194,26 @@ private fun buildDaylightScheme(accent: AppAccentPreset): Pair<ColorScheme, Exte
 private fun buildGraphiteScheme(accent: AppAccentPreset): Pair<ColorScheme, ExtendedStudioColors> {
     val primary = accent.darkColor
     val onPrimary = contrastingOnColor(primary)
+    val (accentContainer, onAccentContainer) = tonalContainerPair(GraphiteSurfaceContainer, primary, isDark = true)
+    val (tertiaryContainer, onTertiaryContainer) = tonalContainerPair(GraphiteSurfaceContainer, StatusUpdateDark, isDark = true)
+    val (errorContainer, onErrorContainer) = tonalContainerPair(GraphiteSurfaceContainer, StatusErrorDark, isDark = true)
     val scheme = darkColorScheme(
         primary = primary,
         onPrimary = onPrimary,
-        primaryContainer = primary.copy(alpha = 0.18f),
-        onPrimaryContainer = primary,
-        secondary = StatusLiveDark,
-        onSecondary = contrastingOnColor(StatusLiveDark),
-        secondaryContainer = StatusLiveDark.copy(alpha = 0.16f),
-        onSecondaryContainer = StatusLiveDark,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = onAccentContainer,
+        secondary = primary,
+        onSecondary = onPrimary,
+        secondaryContainer = accentContainer,
+        onSecondaryContainer = onAccentContainer,
         tertiary = StatusUpdateDark,
         onTertiary = contrastingOnColor(StatusUpdateDark),
-        tertiaryContainer = StatusUpdateDark.copy(alpha = 0.16f),
-        onTertiaryContainer = StatusUpdateDark,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
         error = StatusErrorDark,
         onError = contrastingOnColor(StatusErrorDark),
-        errorContainer = StatusErrorDark.copy(alpha = 0.18f),
-        onErrorContainer = StatusErrorDark,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
         background = GraphiteBackground,
         onBackground = GraphiteOnSurface,
         surface = GraphiteSurfaceLow,
@@ -213,7 +242,7 @@ private fun buildGraphiteScheme(accent: AppAccentPreset): Pair<ColorScheme, Exte
     )
 }
 
-private fun buildColorScheme(
+internal fun buildColorScheme(
     mode: AppThemeMode,
     accent: AppAccentPreset,
     systemDark: Boolean
@@ -223,23 +252,27 @@ private fun buildColorScheme(
 
         AppThemeMode.AMOLED_OBSIDIAN -> {
             val primary = accent.darkColor
+            val onPrimary = contrastingOnColor(primary)
+            val (accentContainer, onAccentContainer) = tonalContainerPair(AmoledSurfaceContainer, primary, isDark = true)
+            val (tertiaryContainer, onTertiaryContainer) = tonalContainerPair(AmoledSurfaceContainer, StatusUpdateDark, isDark = true)
+            val (errorContainer, onErrorContainer) = tonalContainerPair(AmoledSurfaceContainer, StatusErrorDark, isDark = true)
             val scheme = darkColorScheme(
                 primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = primary.copy(alpha = 0.18f),
-                onPrimaryContainer = primary,
-                secondary = StatusLiveDark,
-                onSecondary = contrastingOnColor(StatusLiveDark),
-                secondaryContainer = StatusLiveDark.copy(alpha = 0.18f),
-                onSecondaryContainer = StatusLiveDark,
+                onPrimary = onPrimary,
+                primaryContainer = accentContainer,
+                onPrimaryContainer = onAccentContainer,
+                secondary = primary,
+                onSecondary = onPrimary,
+                secondaryContainer = accentContainer,
+                onSecondaryContainer = onAccentContainer,
                 tertiary = StatusUpdateDark,
                 onTertiary = contrastingOnColor(StatusUpdateDark),
-                tertiaryContainer = StatusUpdateDark.copy(alpha = 0.18f),
-                onTertiaryContainer = StatusUpdateDark,
+                tertiaryContainer = tertiaryContainer,
+                onTertiaryContainer = onTertiaryContainer,
                 error = StatusErrorDark,
                 onError = contrastingOnColor(StatusErrorDark),
-                errorContainer = StatusErrorDark.copy(alpha = 0.18f),
-                onErrorContainer = StatusErrorDark,
+                errorContainer = errorContainer,
+                onErrorContainer = onErrorContainer,
                 background = AmoledBackground,
                 onBackground = GraphiteOnSurface,
                 surface = AmoledSurfaceLow,
@@ -269,24 +302,28 @@ private fun buildColorScheme(
         }
 
         AppThemeMode.TERMINAL_PHOSPHOR -> {
-            val primary = if (accent == AppAccentPreset.COBALT) AccentPhosphor else accent.darkColor
+            val primary = accent.darkColor
+            val onPrimary = contrastingOnColor(primary)
+            val (accentContainer, onAccentContainer) = tonalContainerPair(TerminalSurfaceContainer, primary, isDark = true)
+            val (tertiaryContainer, onTertiaryContainer) = tonalContainerPair(TerminalSurfaceContainer, AccentAmber, isDark = true)
+            val (errorContainer, onErrorContainer) = tonalContainerPair(TerminalSurfaceContainer, StatusErrorDark, isDark = true)
             val scheme = darkColorScheme(
                 primary = primary,
-                onPrimary = contrastingOnColor(primary),
-                primaryContainer = primary.copy(alpha = 0.18f),
-                onPrimaryContainer = primary,
-                secondary = AccentPhosphor,
-                onSecondary = contrastingOnColor(AccentPhosphor),
-                secondaryContainer = AccentPhosphor.copy(alpha = 0.16f),
-                onSecondaryContainer = AccentPhosphor,
+                onPrimary = onPrimary,
+                primaryContainer = accentContainer,
+                onPrimaryContainer = onAccentContainer,
+                secondary = primary,
+                onSecondary = onPrimary,
+                secondaryContainer = accentContainer,
+                onSecondaryContainer = onAccentContainer,
                 tertiary = AccentAmber,
                 onTertiary = contrastingOnColor(AccentAmber),
-                tertiaryContainer = AccentAmber.copy(alpha = 0.16f),
-                onTertiaryContainer = AccentAmber,
+                tertiaryContainer = tertiaryContainer,
+                onTertiaryContainer = onTertiaryContainer,
                 error = StatusErrorDark,
                 onError = contrastingOnColor(StatusErrorDark),
-                errorContainer = StatusErrorDark.copy(alpha = 0.18f),
-                onErrorContainer = StatusErrorDark,
+                errorContainer = errorContainer,
+                onErrorContainer = onErrorContainer,
                 background = TerminalBackground,
                 onBackground = TerminalOnSurface,
                 surface = TerminalSurfaceLow,

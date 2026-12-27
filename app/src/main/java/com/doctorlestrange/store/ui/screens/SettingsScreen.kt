@@ -74,7 +74,6 @@ import com.doctorlestrange.store.data.remote.GitHubClient
 import com.doctorlestrange.store.ui.components.SectionHeader
 import com.doctorlestrange.store.ui.components.StatusPill
 import com.doctorlestrange.store.ui.components.StudioCard
-import com.doctorlestrange.store.ui.theme.AccentPhosphor
 import com.doctorlestrange.store.ui.theme.AmoledBackground
 import com.doctorlestrange.store.ui.theme.AppAccentPreset
 import com.doctorlestrange.store.ui.theme.AppThemeMode
@@ -271,22 +270,20 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (settings.themeMode == AppThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val isMaterialYouDynamic =
+                            settings.themeMode == AppThemeMode.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        if (isMaterialYouDynamic) {
                             Text(
-                                text = "Applies when using a non-wallpaper theme",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (settings.themeMode == AppThemeMode.TERMINAL_PHOSPHOR && settings.accentPreset == AppAccentPreset.COBALT) {
-                            Text(
-                                text = "Phosphor green is active — pick another swatch to override",
+                                text = "Overridden by Material You wallpaper colors — switch theme above to customize",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = if (isMaterialYouDynamic) 0.42f else 1f },
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             AppAccentPreset.entries.forEach { preset ->
@@ -693,7 +690,7 @@ private fun ThemeMiniSwatch(mode: AppThemeMode, accentPreset: AppAccentPreset) {
             AppThemeMode.DARK_GRAPHITE -> GraphiteBackground to accentPreset.darkColor
             AppThemeMode.AMOLED_OBSIDIAN -> AmoledBackground to accentPreset.darkColor
             AppThemeMode.EDITORIAL_DAYLIGHT -> DaylightBackground to accentPreset.lightColor
-            AppThemeMode.TERMINAL_PHOSPHOR -> TerminalBackground to if (accentPreset == AppAccentPreset.COBALT) AccentPhosphor else accentPreset.darkColor
+            AppThemeMode.TERMINAL_PHOSPHOR -> TerminalBackground to accentPreset.darkColor
             AppThemeMode.MATERIAL_YOU -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val dyn = if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

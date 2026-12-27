@@ -453,10 +453,6 @@ fun RepoDetailScreen(
                                 haptics.confirm()
                                 onLaunchWebApp(repo.id, repo.name, pagesUrl)
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = studio.statusLive,
-                                contentColor = studio.onStatusLive
-                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("detail_launch_web_button"),

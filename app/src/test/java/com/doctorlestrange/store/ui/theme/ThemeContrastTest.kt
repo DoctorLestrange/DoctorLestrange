@@ -81,4 +81,53 @@ class ThemeContrastTest {
             assertEquals("Expected optimal ink for $bg", otherRatio, chosenRatio, 0.001f)
         }
     }
+
+    @Test
+    fun allCustomThemesRespectEveryAccentAndMaintainOpaqueAaContainers() {
+        val cases = buildList {
+            listOf(
+                AppThemeMode.DARK_GRAPHITE,
+                AppThemeMode.AMOLED_OBSIDIAN,
+                AppThemeMode.EDITORIAL_DAYLIGHT,
+                AppThemeMode.TERMINAL_PHOSPHOR
+            ).forEach { mode ->
+                add(mode to mode.isDark)
+            }
+            add(AppThemeMode.MATERIAL_YOU to true)
+            add(AppThemeMode.MATERIAL_YOU to false)
+        }
+
+        for ((mode, systemDark) in cases) {
+            for (accent in AppAccentPreset.entries) {
+                val (scheme, extended) = buildColorScheme(mode, accent, systemDark)
+                val expectedPrimary = accent.colorFor(extended.isDark)
+
+                assertEquals("$mode/$accent primary", expectedPrimary, scheme.primary)
+                assertEquals("$mode/$accent secondary tracks primary", expectedPrimary, scheme.secondary)
+                assertEquals("$mode/$accent secondaryContainer tracks primaryContainer", scheme.primaryContainer, scheme.secondaryContainer)
+                assertEquals("$mode/$accent onSecondaryContainer tracks onPrimaryContainer", scheme.onPrimaryContainer, scheme.onSecondaryContainer)
+
+                assertEquals("$mode/$accent primaryContainer opaque", 1f, scheme.primaryContainer.alpha, 0.001f)
+                assertEquals("$mode/$accent secondaryContainer opaque", 1f, scheme.secondaryContainer.alpha, 0.001f)
+                assertEquals("$mode/$accent tertiaryContainer opaque", 1f, scheme.tertiaryContainer.alpha, 0.001f)
+                assertEquals("$mode/$accent errorContainer opaque", 1f, scheme.errorContainer.alpha, 0.001f)
+
+                val pairs = listOf(
+                    "onPrimary/primary" to (scheme.onPrimary to scheme.primary),
+                    "onPrimaryContainer/primaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+                    "onSecondaryContainer/secondaryContainer" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+                    "onTertiaryContainer/tertiaryContainer" to (scheme.onTertiaryContainer to scheme.tertiaryContainer),
+                    "onErrorContainer/errorContainer" to (scheme.onErrorContainer to scheme.errorContainer),
+                    "onSurface/background" to (scheme.onSurface to scheme.background)
+                )
+                for ((label, pair) in pairs) {
+                    val ratio = contrastRatio(pair.first, pair.second)
+                    assertTrue(
+                        "Expected $mode/$accent $label contrast >= 4.5, got $ratio",
+                        ratio >= 4.5f
+                    )
+                }
+            }
+        }
+    }
 }

@@ -406,7 +406,7 @@ fun HomeScreen(
                             label = "Android Apps",
                             value = Formatters.formatCount(uiState.homeStats.apkAppsCount),
                             icon = Icons.Outlined.Android,
-                            tint = studio.statusUpdate,
+                            tint = MaterialTheme.colorScheme.primary,
                             onClick = { onNavigateToStore(StoreFilter.ALL) },
                             modifier = Modifier.weight(1f)
                         )
@@ -414,7 +414,7 @@ fun HomeScreen(
                             label = "GitHub Stars",
                             value = Formatters.formatCount(uiState.homeStats.totalStars),
                             icon = Icons.Outlined.StarBorder,
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = studio.statusUpdate,
                             onClick = onNavigateToRepos,
                             modifier = Modifier.weight(1f)
                         )
@@ -629,13 +629,13 @@ private fun QuickWebAppCard(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(studio.statusLive.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Public,
                     contentDescription = null,
-                    tint = studio.statusLive,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(18.dp)
                 )
             }

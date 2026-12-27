@@ -339,7 +339,7 @@ fun StoreScreen(
                             selectedLabelColor = if (filter == StoreFilter.UPDATES && uiState.homeStats.updatesCount > 0) {
                                 studio.statusUpdate
                             } else {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             }
                         ),
                         modifier = Modifier.testTag("store_filter_${filter.name.lowercase()}")
@@ -475,7 +475,6 @@ private fun StoreAppCard(
                     .background(
                         when (status) {
                             is AppInstallStatus.UpdateAvailable -> studio.statusUpdate.copy(alpha = 0.16f)
-                            is AppInstallStatus.InstalledUpToDate -> studio.statusLive.copy(alpha = 0.16f)
                             else -> MaterialTheme.colorScheme.primaryContainer
                         }
                     ),
@@ -486,8 +485,7 @@ private fun StoreAppCard(
                     contentDescription = null,
                     tint = when (status) {
                         is AppInstallStatus.UpdateAvailable -> studio.statusUpdate
-                        is AppInstallStatus.InstalledUpToDate -> studio.statusLive
-                        else -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
                     },
                     modifier = Modifier.size(24.dp)
                 )
@@ -724,10 +722,6 @@ private fun StoreAppCard(
                         Button(
                             onClick = { if (!isSelf) onLaunch(status.packageName) },
                             enabled = !isSelf,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = studio.statusLive,
-                                contentColor = studio.onStatusLive
-                            ),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
