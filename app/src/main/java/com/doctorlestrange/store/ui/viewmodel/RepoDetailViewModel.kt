@@ -27,7 +27,8 @@ data class RepoDetailState(
     val readmeMarkdown: String = "",
     val isLoadingReadme: Boolean = false,
     val isLoadingReleases: Boolean = false,
-    val readmeError: String? = null
+    val readmeError: String? = null,
+    val releasesError: String? = null
 )
 
 class RepoDetailViewModel(
@@ -38,6 +39,7 @@ class RepoDetailViewModel(
     private val _isLoadingReadme = MutableStateFlow(false)
     private val _isLoadingReleases = MutableStateFlow(false)
     private val _readmeError = MutableStateFlow<String?>(null)
+    private val _releasesError = MutableStateFlow<String?>(null)
     private val _state = MutableStateFlow(RepoDetailState())
     val state: StateFlow<RepoDetailState> = _state.asStateFlow()
 
@@ -45,16 +47,29 @@ class RepoDetailViewModel(
     private var releasesJob: kotlinx.coroutines.Job? = null
     private var readmeJob: kotlinx.coroutines.Job? = null
 
+    private data class DetailFlags(
+        val loadingReadme: Boolean,
+        val loadingReleases: Boolean,
+        val readmeErr: String?,
+        val releasesErr: String?
+    )
+
     init {
         viewModelScope.launch {
+            val flagsFlow = combine(
+                _isLoadingReadme,
+                _isLoadingReleases,
+                _readmeError,
+                _releasesError
+            ) { lr, lrel, rErr, relErr ->
+                DetailFlags(lr, lrel, rErr, relErr)
+            }
             combine(
                 repository.observeRepo(repoId),
                 repository.observeReleasesForRepo(repoId),
                 repository.observeReadme(repoId),
-                combine(_isLoadingReadme, _isLoadingReleases, _readmeError) { lr, lrel, err ->
-                    Triple(lr, lrel, err)
-                }
-            ) { repo, releases, readme, (loadingReadme, loadingReleases, readmeErr) ->
+                flagsFlow
+            ) { repo, releases, readme, flags ->
                 val relMapped = releases.map { r ->
                     ReleaseWithAssets(r, repository.parseAssets(r.assetsJson))
                 }
@@ -63,9 +78,10 @@ class RepoDetailViewModel(
                     isRepoLoaded = true,
                     releases = relMapped,
                     readmeMarkdown = readme?.contentMarkdown.orEmpty(),
-                    isLoadingReadme = loadingReadme,
-                    isLoadingReleases = loadingReleases,
-                    readmeError = readmeErr
+                    isLoadingReadme = flags.loadingReadme,
+                    isLoadingReleases = flags.loadingReleases,
+                    readmeError = flags.readmeErr,
+                    releasesError = flags.releasesErr
                 )
             }
                 .flowOn(Dispatchers.Default)
@@ -83,8 +99,15 @@ class RepoDetailViewModel(
         releasesJob?.cancel()
         releasesJob = viewModelScope.launch {
             _isLoadingReleases.value = true
+            _releasesError.value = null
             try {
-                repository.fetchReleasesForRepo(repo)
+                val outcome = repository.fetchReleasesForRepo(repo)
+                _releasesError.value = when (outcome) {
+                    is com.doctorlestrange.store.data.repository.SyncOutcome.Success -> null
+                    is com.doctorlestrange.store.data.repository.SyncOutcome.Offline -> outcome.message
+                    is com.doctorlestrange.store.data.repository.SyncOutcome.RateLimited -> outcome.message
+                    is com.doctorlestrange.store.data.repository.SyncOutcome.Error -> outcome.message
+                }
             } finally {
                 _isLoadingReleases.value = false
             }

@@ -169,6 +169,21 @@ fun RepoDetailScreen(
         rel to rel?.assets?.let(::selectPreferredApkAsset)
     }
 
+    val handleDocLink: (String) -> Unit = remember(repo.id, repo.name, onLaunchWebApp, onOpenExternal) {
+        { link ->
+            val host = runCatching {
+                link.toUri().host?.lowercase().orEmpty()
+            }.getOrDefault("")
+            if (link.startsWith("https://", ignoreCase = true) &&
+                host == "doctorlestrange.github.io"
+            ) {
+                onLaunchWebApp(repo.id, repo.name, link)
+            } else {
+                onOpenExternal(link)
+            }
+        }
+    }
+
     if (showAppPicker) {
         InstalledAppPickerDialog(
             title = "Select Installed App",
@@ -739,7 +754,7 @@ fun RepoDetailScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = meta?.trackedApk?.installedVersionName?.let { "Detected v$it on device" }
+                                        text = meta?.trackedApk?.installedVersionName?.let { "Detected v${SemVer.normalize(it)} on device" }
                                             ?: "Tap to connect an already-installed APK for update tracking",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -816,30 +831,37 @@ fun RepoDetailScreen(
                             else -> {
                                 MarkdownView(
                                     markdown = detailState.readmeMarkdown,
-                                    onLinkClick = { link ->
-                                        val host = runCatching {
-                                            link.toUri().host?.lowercase().orEmpty()
-                                        }.getOrDefault("")
-                                        if (link.startsWith("https://", ignoreCase = true) &&
-                                            host == "doctorlestrange.github.io"
-                                        ) {
-                                            onLaunchWebApp(repo.id, repo.name, link)
-                                        } else {
-                                            onOpenExternal(link)
-                                        }
-                                    }
+                                    onLinkClick = handleDocLink
                                 )
                             }
                         }
                     }
                 }
             } else {
+                if (detailState.releasesError != null) {
+                    item {
+                        StudioCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 840.dp),
+                            containerColor = studio.statusError.copy(alpha = 0.12f),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = detailState.releasesError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = studio.statusError
+                            )
+                        }
+                    }
+                }
                 if (detailState.releases.isEmpty()) {
                     item {
                         EmptyStateView(
                             icon = Icons.Outlined.NewReleases,
                             title = if (detailState.isLoadingReleases) "Checking releases…" else "No published releases",
-                            subtitle = "This repository doesn't have any GitHub Releases published yet."
+                            subtitle = detailState.releasesError
+                                ?: "This repository doesn't have any GitHub Releases published yet."
                         )
                     }
                 } else {
@@ -849,7 +871,7 @@ fun RepoDetailScreen(
                             onDownloadApk = { asset -> onDownloadApk(repo.id, rel.release.tagName, asset, rel.assets) },
                             onOpenAsset = { asset -> onOpenExternal(asset.downloadUrl) },
                             onOpenReleasePage = { onOpenExternal(rel.release.htmlUrl) },
-                            onLinkClick = onOpenExternal,
+                            onLinkClick = handleDocLink,
                             modifier = Modifier.widthIn(max = 840.dp)
                         )
                     }

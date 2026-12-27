@@ -609,7 +609,14 @@ class GitHubRepository(
                     )
                     return@withContext Result.success("")
                 }
-                if (resp.code() == 403 || resp.code() == 429) {
+                if (resp.code() == 401) {
+                    return@withContext if (cached != null) {
+                        Result.success(cached.contentMarkdown)
+                    } else {
+                        Result.failure(Exception("GitHub token is invalid or expired (HTTP 401)."))
+                    }
+                }
+                if (isRateLimitResponse(resp)) {
                     return@withContext if (cached != null) {
                         Result.success(cached.contentMarkdown)
                     } else {
