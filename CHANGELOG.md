@@ -5,6 +5,17 @@ All notable changes to **DoctorLestrange** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-27
+
+*Bugfix release.*
+
+### Fixed
+- **Warning & Update Banner Layout**: Redesigned `SyncBanner` (rate limit, offline, and sync error alerts) and tightened the Home updates banner so icons, multi-line text, reset countdowns, dismiss buttons, and action buttons are cleanly formatted, aligned, and vertically centered.
+- **Home Updates Spacing**: Avoided reserving an empty `LazyColumn` slot and vertical gap on Home when no app updates are available.
+
+### Added
+- **GitHub Token Setup Guide**: Added a compact **How to get a token** link inside the Optional Personal Access Token section in Settings that opens a concise 4-step dialog with direct links to GitHub's fine-grained token page and official GitHub Docs.
+
 ## [0.1.2] - 2026-12-27
 
 ### Fixed
