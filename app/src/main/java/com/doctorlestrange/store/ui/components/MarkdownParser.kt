@@ -1,14 +1,15 @@
 package com.doctorlestrange.store.ui.components
 
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-internal enum class TableAlign {
+enum class TableAlign {
     START,
     CENTER,
     END
 }
 
-internal enum class CalloutKind(val label: String) {
+enum class CalloutKind(val label: String) {
     NOTE("Note"),
     TIP("Tip"),
     IMPORTANT("Important"),
@@ -16,7 +17,7 @@ internal enum class CalloutKind(val label: String) {
     CAUTION("Caution")
 }
 
-internal sealed interface MdBlock {
+sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
     data class CodeBlock(val language: String, val code: String) : MdBlock
@@ -87,6 +88,19 @@ private val REGEX_INLINE_STRIKE = Regex("""<(s|del|strike)\b[^>]*>(.*?)</\1>""",
 private val REGEX_INLINE_CODE = Regex("""<(code|kbd|tt)\b[^>]*>(.*?)</\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val REGEX_NUMERIC_ENTITY = Regex("""&#(x[0-9a-fA-F]+|\d+);""")
 private val REGEX_TAG_OPEN_TOKEN = Regex("""<(/?)([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>""")
+private val REGEX_NESTED_LIST_OPEN = Regex("<(ul|ol)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val REGEX_CELL_LI_OPEN = Regex("<li\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val REGEX_CELL_LI_CLOSE = Regex("</li>", RegexOption.IGNORE_CASE)
+private val REGEX_CELL_P_BREAK = Regex("</p>\\s*<p\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val REGEX_CELL_TR_CLOSE = Regex("</tr>", RegexOption.IGNORE_CASE)
+private val REGEX_CELL_TDH_CLOSE = Regex("</t[dh]>", RegexOption.IGNORE_CASE)
+private val REGEX_HORIZONTAL_WS = Regex("[ \\t]+")
+private val openTagRegexCache = ConcurrentHashMap<String, Regex>()
+
+private fun openTagRegex(lowerTag: String): Regex =
+    openTagRegexCache.getOrPut(lowerTag) {
+        Regex("<$lowerTag\\b[^>]*>", RegexOption.IGNORE_CASE)
+    }
 
 private val PURE_WRAPPER_TAG_PREFIXES = listOf(
     "<div", "</div",
@@ -483,7 +497,7 @@ private fun collectBalancedHtmlBlock(
 
 private fun extractTagInnerContent(html: String, tagName: String): String {
     val lowerTag = tagName.lowercase(Locale.ROOT)
-    val openMatch = Regex("<$lowerTag\\b[^>]*>", RegexOption.IGNORE_CASE).find(html) ?: return html
+    val openMatch = openTagRegex(lowerTag).find(html) ?: return html
     val contentStart = openMatch.range.last + 1
     var depth = 1
     var closeStart = html.length
@@ -756,7 +770,7 @@ private fun parseHtmlListBlocks(htmlBlock: String, isOrdered: Boolean, indentLev
     for (item in items) {
         val liContent = item.innerHtml
         // Extract nested <ul>/<ol> if present
-        val nestedMatch = Regex("<(ul|ol)\\b[^>]*>", RegexOption.IGNORE_CASE).find(liContent)
+        val nestedMatch = REGEX_NESTED_LIST_OPEN.find(liContent)
         val mainPart = if (nestedMatch != null) liContent.substring(0, nestedMatch.range.first) else liContent
         val text = cleanHtmlBlockText(mainPart)
         if (text.isNotEmpty()) {
@@ -779,16 +793,16 @@ private fun parseHtmlListBlocks(htmlBlock: String, isOrdered: Boolean, indentLev
 private fun cleanHtmlTableCell(raw: String): String {
     var s = REGEX_HTML_COMMENT.replace(raw, "")
     s = s.replace(REGEX_BR_TAG, "\n")
-    s = s.replace(Regex("<li\\b[^>]*>", RegexOption.IGNORE_CASE), "\n• ")
-    s = s.replace(Regex("</li>", RegexOption.IGNORE_CASE), "")
-    s = s.replace(Regex("</p>\\s*<p\\b[^>]*>", RegexOption.IGNORE_CASE), "\n")
+    s = s.replace(REGEX_CELL_LI_OPEN, "\n• ")
+    s = s.replace(REGEX_CELL_LI_CLOSE, "")
+    s = s.replace(REGEX_CELL_P_BREAK, "\n")
     // Convert nested table rows cleanly if any slipped into a cell
-    s = s.replace(Regex("</tr>", RegexOption.IGNORE_CASE), "\n")
-    s = s.replace(Regex("</t[dh]>", RegexOption.IGNORE_CASE), " ")
+    s = s.replace(REGEX_CELL_TR_CLOSE, "\n")
+    s = s.replace(REGEX_CELL_TDH_CLOSE, " ")
     s = convertInlineHtmlToMarkdown(s, preserveAltForEmptyCell = true)
     s = decodeHtmlEntities(s)
     return s.lineSequence()
-        .map { it.replace(Regex("[ \\t]+"), " ").trim() }
+        .map { it.replace(REGEX_HORIZONTAL_WS, " ").trim() }
         .filter { it.isNotEmpty() }
         .joinToString("\n")
 }

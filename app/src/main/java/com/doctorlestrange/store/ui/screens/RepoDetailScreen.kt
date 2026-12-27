@@ -830,7 +830,7 @@ fun RepoDetailScreen(
                             }
                             else -> {
                                 MarkdownView(
-                                    markdown = detailState.readmeMarkdown,
+                                    blocks = detailState.readmeBlocks,
                                     onLinkClick = handleDocLink
                                 )
                             }

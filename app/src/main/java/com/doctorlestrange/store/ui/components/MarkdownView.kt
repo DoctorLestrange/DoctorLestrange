@@ -37,10 +37,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +84,15 @@ fun MarkdownView(
     modifier: Modifier = Modifier
 ) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+    MarkdownBlockList(blocks = blocks, onLinkClick = onLinkClick, modifier = modifier)
+}
+
+@Composable
+internal fun MarkdownView(
+    blocks: List<MdBlock>,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     MarkdownBlockList(blocks = blocks, onLinkClick = onLinkClick, modifier = modifier)
 }
 
@@ -584,8 +595,10 @@ private fun InlineMarkdownText(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
-    val annotated = remember(text, primary, codeBg, onLinkClick) {
-        buildInlineMarkdown(text, primary, codeBg, onLinkClick)
+    // Keep callback reference stable inside a State so AnnotatedString is never rebuilt on lambda identity changes.
+    val linkClickState = rememberUpdatedState(onLinkClick)
+    val annotated = remember(text, primary, codeBg) {
+        buildInlineMarkdown(text, primary, codeBg, linkClickState)
     }
     Text(
         text = annotated,
@@ -598,11 +611,11 @@ private fun buildInlineMarkdown(
     input: String,
     linkColor: Color,
     codeBg: Color,
-    onLinkClick: (String) -> Unit
+    linkClickState: State<(String) -> Unit>
 ): AnnotatedString {
     val cleaned = input.replace(REGEX_INLINE_IMAGE, "").trim()
     return buildAnnotatedString {
-        appendInlineMarkdown(cleaned, linkColor, codeBg, onLinkClick, depth = 0)
+        appendInlineMarkdown(cleaned, linkColor, codeBg, linkClickState, depth = 0)
     }
 }
 
@@ -610,7 +623,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
     text: String,
     linkColor: Color,
     codeBg: Color,
-    onLinkClick: (String) -> Unit,
+    linkClickState: State<(String) -> Unit>,
     depth: Int
 ) {
     if (depth > MAX_INLINE_DEPTH) {
@@ -681,13 +694,13 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
                         val linkAnnotation = LinkAnnotation.Url(
                             url = url,
                             styles = linkStyles,
-                            linkInteractionListener = { onLinkClick(url) }
+                            linkInteractionListener = { linkClickState.value(url) }
                         )
                         pushLink(linkAnnotation)
-                        appendInlineMarkdown(label, linkColor, codeBg, onLinkClick, depth + 1)
+                        appendInlineMarkdown(label, linkColor, codeBg, linkClickState, depth + 1)
                         pop()
                     } else {
-                        appendInlineMarkdown(label, linkColor, codeBg, onLinkClick, depth + 1)
+                        appendInlineMarkdown(label, linkColor, codeBg, linkClickState, depth + 1)
                         if (length > start) {
                             addStyle(
                                 SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
@@ -712,7 +725,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 3, delim, requireWord)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 3, end), linkColor, codeBg, onLinkClick, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 3, end), linkColor, codeBg, linkClickState, depth + 1)
                 addStyle(
                     SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic),
                     start,
@@ -730,7 +743,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 2, delim, requireWord)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, onLinkClick, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, linkClickState, depth + 1)
                 addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
                 idx = end + 2
                 continue
@@ -742,7 +755,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 2, "~~", requireWordBoundary = false)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, onLinkClick, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, linkClickState, depth + 1)
                 addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, length)
                 idx = end + 2
                 continue
@@ -755,7 +768,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 1, delim, requireWordBoundary = ch == '_')
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 1, end), linkColor, codeBg, onLinkClick, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 1, end), linkColor, codeBg, linkClickState, depth + 1)
                 addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
                 idx = end + 1
                 continue

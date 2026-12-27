@@ -7,6 +7,8 @@ import com.doctorlestrange.store.data.local.ReleaseEntity
 import com.doctorlestrange.store.data.local.RepoEntity
 import com.doctorlestrange.store.data.remote.CachedReleaseAsset
 import com.doctorlestrange.store.data.repository.GitHubRepository
+import com.doctorlestrange.store.ui.components.MdBlock
+import com.doctorlestrange.store.ui.components.parseMarkdownBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,7 @@ data class RepoDetailState(
     val isRepoLoaded: Boolean = false,
     val releases: List<ReleaseWithAssets> = emptyList(),
     val readmeMarkdown: String = "",
+    val readmeBlocks: List<MdBlock> = emptyList(),
     val isLoadingReadme: Boolean = false,
     val isLoadingReleases: Boolean = false,
     val readmeError: String? = null,
@@ -64,20 +67,33 @@ class RepoDetailViewModel(
             ) { lr, lrel, rErr, relErr ->
                 DetailFlags(lr, lrel, rErr, relErr)
             }
+            var lastReleases: List<ReleaseEntity>? = null
+            var lastMappedReleases: List<ReleaseWithAssets> = emptyList()
+            var lastParsedMarkdown: String? = null
+            var lastParsedBlocks: List<MdBlock> = emptyList()
             combine(
                 repository.observeRepo(repoId),
                 repository.observeReleasesForRepo(repoId),
                 repository.observeReadme(repoId),
                 flagsFlow
             ) { repo, releases, readme, flags ->
-                val relMapped = releases.map { r ->
-                    ReleaseWithAssets(r, repository.parseAssets(r.assetsJson))
+                if (releases != lastReleases) {
+                    lastReleases = releases
+                    lastMappedReleases = releases.map { r ->
+                        ReleaseWithAssets(r, repository.parseAssets(r.assetsJson))
+                    }
+                }
+                val md = readme?.contentMarkdown.orEmpty()
+                if (md != lastParsedMarkdown) {
+                    lastParsedMarkdown = md
+                    lastParsedBlocks = if (md.isBlank()) emptyList() else parseMarkdownBlocks(md)
                 }
                 RepoDetailState(
                     repo = repo,
                     isRepoLoaded = true,
-                    releases = relMapped,
-                    readmeMarkdown = readme?.contentMarkdown.orEmpty(),
+                    releases = lastMappedReleases,
+                    readmeMarkdown = md,
+                    readmeBlocks = lastParsedBlocks,
                     isLoadingReadme = flags.loadingReadme,
                     isLoadingReleases = flags.loadingReleases,
                     readmeError = flags.readmeErr,

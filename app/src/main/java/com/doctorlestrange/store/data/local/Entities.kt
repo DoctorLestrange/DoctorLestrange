@@ -1,6 +1,8 @@
 package com.doctorlestrange.store.data.local
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "github_profile")
@@ -56,7 +58,11 @@ data class RepoEntity(
         get() = hasPages && !pagesUrl.isNullOrBlank()
 }
 
-@Entity(tableName = "releases")
+@Immutable
+@Entity(
+    tableName = "releases",
+    indices = [Index(value = ["repoId"])]
+)
 data class ReleaseEntity(
     @PrimaryKey val id: Long,
     val repoId: Long,
