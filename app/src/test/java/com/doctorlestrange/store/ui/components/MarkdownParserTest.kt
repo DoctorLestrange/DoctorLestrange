@@ -118,7 +118,7 @@ class MarkdownParserTest {
         val line = "Use `<List<String>>` and `<input type=\"file\">` from <b>Docs</b> <https://example.com>"
         val cleaned = cleanMarkdownLine(line)
         assertEquals(
-            "Use `<List<String>>` and `<input type=\"file\">` from Docs [https://example.com](https://example.com)",
+            "Use `<List<String>>` and `<input type=\"file\">` from **Docs** [https://example.com](https://example.com)",
             cleaned
         )
     }
@@ -202,5 +202,166 @@ class MarkdownParserTest {
             "Visible text with `<https://example.com>` and [https://kotlinlang.org](https://kotlinlang.org).",
             p.text
         )
+    }
+
+    @Test
+    fun parsesHtmlTableWithTheadTbodyCaptionAlignColspanAndInlineHtml() {
+        val md = """
+            <table>
+              <caption>Comparison &amp; Status</caption>
+              <thead>
+                <tr>
+                  <th align="left">Feature</th>
+                  <th style="text-align: center">State</th>
+                  <th align="right">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>HTML Tables</b></td>
+                  <td><code>OK</code></td>
+                  <td><a href="https://example.com">Docs</a><br/>Line 2 &mdash; ready</td>
+                </tr>
+                <tr>
+                  <td colspan="2" align="center">Merged cell</td>
+                  <td>Done &#39;now&#39;</td>
+                </tr>
+              </tbody>
+            </table>
+        """.trimIndent()
+
+        val blocks = parseMarkdownBlocks(md)
+        assertEquals(2, blocks.size)
+        assertEquals(MdBlock.Heading(4, "Comparison & Status"), blocks[0])
+        val table = blocks[1] as MdBlock.Table
+        assertTrue(table.hasHeaderRow)
+        assertEquals(listOf("Feature", "State", "Notes"), table.headers)
+        assertEquals(listOf(TableAlign.START, TableAlign.CENTER, TableAlign.END), table.alignments)
+        assertEquals(2, table.rows.size)
+        assertEquals(
+            listOf("**HTML Tables**", "`OK`", "[Docs](https://example.com)\nLine 2 — ready"),
+            table.rows[0]
+        )
+        assertEquals(listOf("Merged cell", "", "Done 'now'"), table.rows[1])
+    }
+
+    @Test
+    fun parsesBodyOnlySingleLineAndUnclosedHtmlTables() {
+        val bodyOnly = """
+            <table>
+              <tr><td>A</td><td>B</td></tr>
+              <tr><td>1</td><td>2</td></tr>
+            </table>
+        """.trimIndent()
+        val bodyTable = parseMarkdownBlocks(bodyOnly).single() as MdBlock.Table
+        assertEquals(false, bodyTable.hasHeaderRow)
+        assertEquals(emptyList<String>(), bodyTable.headers)
+        assertEquals(listOf(listOf("A", "B"), listOf("1", "2")), bodyTable.rows)
+
+        val singleLine = "<table><tr><th>K</th><th>V</th></tr><tr><td>x</td><td>y</td></tr></table>"
+        val singleTable = parseMarkdownBlocks(singleLine).single() as MdBlock.Table
+        assertTrue(singleTable.hasHeaderRow)
+        assertEquals(listOf("K", "V"), singleTable.headers)
+        assertEquals(listOf(listOf("x", "y")), singleTable.rows)
+
+        val omittedClose = """
+            <table>
+              <tr><td>1<td>2
+              <tr><td>3<td>4
+            </table>
+        """.trimIndent()
+        val omittedTable = parseMarkdownBlocks(omittedClose).single() as MdBlock.Table
+        assertEquals(listOf(listOf("1", "2"), listOf("3", "4")), omittedTable.rows)
+    }
+
+    @Test
+    fun keepsNestedHtmlTableFromCorruptingOuterColumns() {
+        val md = """
+            <table>
+              <tr><th>Outer A</th><th>Outer B</th></tr>
+              <tr>
+                <td><table><tr><td>Inner 1</td><td>Inner 2</td></tr></table></td>
+                <td>Right</td>
+              </tr>
+            </table>
+        """.trimIndent()
+        val table = parseMarkdownBlocks(md).single() as MdBlock.Table
+        assertEquals(listOf("Outer A", "Outer B"), table.headers)
+        assertEquals(1, table.rows.size)
+        assertEquals("Right", table.rows[0][1])
+    }
+
+    @Test
+    fun parsesNestedDetailsSummaryWithInnerTable() {
+        val md = """
+            <details>
+            <summary><b>Companion App</b></summary>
+
+            Intro paragraph.
+
+            <details open>
+            <summary>Specs</summary>
+
+            <table><tr><th>Key</th><th>Val</th></tr><tr><td>SDK</td><td>37</td></tr></table>
+
+            </details>
+
+            </details>
+        """.trimIndent()
+
+        val outer = parseMarkdownBlocks(md).single() as MdBlock.Details
+        assertEquals("**Companion App**", outer.summary)
+        assertEquals(false, outer.initiallyOpen)
+        assertEquals(2, outer.children.size)
+        assertEquals(MdBlock.Paragraph("Intro paragraph."), outer.children[0])
+
+        val inner = outer.children[1] as MdBlock.Details
+        assertEquals("Specs", inner.summary)
+        assertTrue(inner.initiallyOpen)
+        val innerTable = inner.children.single() as MdBlock.Table
+        assertEquals(listOf("Key", "Val"), innerTable.headers)
+        assertEquals(listOf(listOf("SDK", "37")), innerTable.rows)
+    }
+
+    @Test
+    fun parsesHtmlPreListsHeadingsQuotesRulesAndInlineHtmlSafety() {
+        val md = """
+            <h2 align="center">HTML Title</h2>
+            <p align="center">Visit <a href="https://example.com">Site</a> and <a href="javascript:alert(1)">Bad</a></p>
+            <hr />
+            <pre><code class="language-kotlin">
+            val list = List&lt;String&gt;()
+            </code></pre>
+            <blockquote>Quote with <em>emphasis</em></blockquote>
+            <ul>
+              <li>First</li>
+              <li>Second<ol><li>Nested 1</li></ol></li>
+            </ul>
+        """.trimIndent()
+
+        val blocks = parseMarkdownBlocks(md)
+        assertEquals(MdBlock.Heading(2, "HTML Title"), blocks[0])
+        assertEquals(MdBlock.Paragraph("Visit [Site](https://example.com) and Bad"), blocks[1])
+        assertEquals(MdBlock.Rule, blocks[2])
+        assertEquals(MdBlock.CodeBlock("kotlin", "val list = List<String>()"), blocks[3])
+        assertEquals(MdBlock.Quote("Quote with *emphasis*"), blocks[4])
+        assertEquals(MdBlock.Bullet("•", "First", indentLevel = 0), blocks[5])
+        assertEquals(MdBlock.Bullet("•", "Second", indentLevel = 0), blocks[6])
+        assertEquals(MdBlock.Bullet("1.", "Nested 1", indentLevel = 1), blocks[7])
+    }
+
+    @Test
+    fun preservesMeaningfulImgAltInHtmlTableCellWhileSkippingBadges() {
+        val md = """
+            <table>
+              <tr><th>Logo</th><th>Badge</th></tr>
+              <tr>
+                <td><img src="https://example.com/logo.png" alt="LogoMark" /></td>
+                <td><img src="https://img.shields.io/badge/CI-passing-green" alt="CI" /></td>
+              </tr>
+            </table>
+        """.trimIndent()
+        val table = parseMarkdownBlocks(md).single() as MdBlock.Table
+        assertEquals(listOf("LogoMark", ""), table.rows[0])
     }
 }

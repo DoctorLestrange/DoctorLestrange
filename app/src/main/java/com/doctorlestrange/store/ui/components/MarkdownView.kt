@@ -1,7 +1,11 @@
 package com.doctorlestrange.store.ui.components
 
+import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Report
@@ -36,16 +41,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -57,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doctorlestrange.store.ui.theme.JetBrainsMonoFontFamily
 import com.doctorlestrange.store.ui.theme.LocalStudioColors
+import com.doctorlestrange.store.ui.theme.StudioMotion
 import com.doctorlestrange.store.ui.theme.rememberStudioHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,15 +76,23 @@ private val ESCAPABLE_CHARS = setOf('\\', '|', '*', '`', '_', '[', ']', '~', '<'
 private const val MAX_INLINE_DEPTH = 4
 
 @Composable
-@Suppress("DEPRECATION")
 fun MarkdownView(
     markdown: String,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+    MarkdownBlockList(blocks = blocks, onLinkClick = onLinkClick, modifier = modifier)
+}
+
+@Composable
+private fun MarkdownBlockList(
+    blocks: List<MdBlock>,
+    onLinkClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val studio = LocalStudioColors.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val haptics = rememberStudioHaptics()
     val scope = rememberCoroutineScope()
 
@@ -128,6 +146,8 @@ fun MarkdownView(
 
                 is MdBlock.Table -> MarkdownTable(table = block, onLinkClick = onLinkClick)
 
+                is MdBlock.Details -> MarkdownDetails(block = block, onLinkClick = onLinkClick)
+
                 is MdBlock.CodeBlock -> {
                     var copied by remember(block.code) { mutableStateOf(false) }
                     Column(
@@ -153,9 +173,11 @@ fun MarkdownView(
                             IconButton(
                                 onClick = {
                                     haptics.tap()
-                                    clipboard.setText(AnnotatedString(block.code))
                                     copied = true
                                     scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText("Code", block.code))
+                                        )
                                         delay(1500)
                                         copied = false
                                     }
@@ -191,6 +213,66 @@ fun MarkdownView(
                         color = studio.hairline
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownDetails(
+    block: MdBlock.Details,
+    onLinkClick: (String) -> Unit
+) {
+    val studio = LocalStudioColors.current
+    val haptics = rememberStudioHaptics()
+    var expanded by rememberSaveable(block.summary, block.initiallyOpen) {
+        mutableStateOf(block.initiallyOpen)
+    }
+    val shape = RoundedCornerShape(12.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("markdown_details")
+            .clip(shape)
+            .border(1.dp, studio.hairline, shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .animateContentSize(animationSpec = StudioMotion.SizeSpring)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    haptics.tick()
+                    expanded = !expanded
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse section" else "Expand section",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            InlineMarkdownText(
+                text = block.summary,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                onLinkClick = onLinkClick,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        AnimatedVisibility(visible = expanded && block.children.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+            ) {
+                HorizontalDivider(color = studio.hairline, thickness = 0.75.dp)
+                Spacer(modifier = Modifier.height(10.dp))
+                MarkdownBlockList(blocks = block.children, onLinkClick = onLinkClick)
             }
         }
     }
@@ -313,11 +395,23 @@ private fun MarkdownTable(
     table: MdBlock.Table,
     onLinkClick: (String) -> Unit
 ) {
-    if (table.headers.isEmpty()) return
+    val allRows = remember(table) {
+        if (table.hasHeaderRow && table.headers.isNotEmpty()) {
+            listOf(table.headers) + table.rows
+        } else {
+            table.rows
+        }
+    }
+    val colCount = remember(table, allRows) {
+        maxOf(
+            if (table.hasHeaderRow) table.headers.size else 0,
+            allRows.maxOfOrNull { it.size } ?: 0
+        )
+    }
+    if (colCount == 0 || allRows.isEmpty()) return
+
     val studio = LocalStudioColors.current
     val shape = RoundedCornerShape(12.dp)
-    val colCount = table.headers.size
-    val allRows = remember(table) { listOf(table.headers) + table.rows }
     val totalRows = allRows.size
     val hDivCount = (totalRows - 1).coerceAtLeast(0)
     val vDivCount = (colCount - 1).coerceAtLeast(0)
@@ -351,16 +445,18 @@ private fun MarkdownTable(
             content = {
                 // 1) Row backgrounds
                 for (r in 0 until totalRows) {
+                    val isHeader = table.hasHeaderRow && r == 0
+                    val isZebra = if (table.hasHeaderRow) (r > 0 && r % 2 == 0) else (r % 2 == 1)
                     val bg = when {
-                        r == 0 -> headerBg
-                        r % 2 == 0 -> zebraBg
+                        isHeader -> headerBg
+                        isZebra -> zebraBg
                         else -> Color.Transparent
                     }
                     Box(modifier = Modifier.background(bg))
                 }
                 // 2) Cells (row-major)
                 for (r in 0 until totalRows) {
-                    val isHeader = r == 0
+                    val isHeader = table.hasHeaderRow && r == 0
                     val row = allRows[r]
                     for (c in 0 until colCount) {
                         val align = table.alignments.getOrElse(c) { TableAlign.START }
@@ -389,7 +485,8 @@ private fun MarkdownTable(
                 }
                 // 3) Horizontal dividers between rows
                 for (r in 0 until hDivCount) {
-                    Box(modifier = Modifier.background(if (r == 0) dividerColor else colDividerColor))
+                    val isHeaderDiv = table.hasHeaderRow && r == 0
+                    Box(modifier = Modifier.background(if (isHeaderDiv) dividerColor else colDividerColor))
                 }
                 // 4) Vertical dividers between columns
                 repeat(vDivCount) {
@@ -443,7 +540,8 @@ private fun MarkdownTable(
                 m.measure(Constraints.fixed(totalWidth, rowHeights[r]))
             }
             val hDivPlaceables = hDivMeas.mapIndexed { r, m ->
-                m.measure(Constraints.fixed(totalWidth, if (r == 0) headerDividerPx else thinDividerPx))
+                val divH = if (table.hasHeaderRow && r == 0) headerDividerPx else thinDividerPx
+                m.measure(Constraints.fixed(totalWidth, divH))
             }
             val vDivPlaceables = vDivMeas.map { m ->
                 m.measure(Constraints.fixed(thinDividerPx, totalHeight))
@@ -462,7 +560,8 @@ private fun MarkdownTable(
                     }
                     y += rowHeights[r]
                     if (r < hDivCount) {
-                        hDivPlaceables[r].placeRelative(0, y - if (r == 0) headerDividerPx else thinDividerPx)
+                        val divH = if (table.hasHeaderRow && r == 0) headerDividerPx else thinDividerPx
+                        hDivPlaceables[r].placeRelative(0, y - divH)
                     }
                 }
                 var vx = 0
@@ -476,7 +575,6 @@ private fun MarkdownTable(
 }
 
 @Composable
-@Suppress("DEPRECATION")
 private fun InlineMarkdownText(
     text: String,
     style: TextStyle,
@@ -486,25 +584,25 @@ private fun InlineMarkdownText(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
-    val annotated = remember(text, primary, codeBg) {
-        buildInlineMarkdown(text, primary, codeBg)
+    val annotated = remember(text, primary, codeBg, onLinkClick) {
+        buildInlineMarkdown(text, primary, codeBg, onLinkClick)
     }
-    ClickableText(
+    Text(
         text = annotated,
         style = style.copy(color = color),
-        modifier = modifier,
-        onClick = { offset ->
-            annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
-                .firstOrNull()
-                ?.let { ann -> onLinkClick(ann.item) }
-        }
+        modifier = modifier
     )
 }
 
-private fun buildInlineMarkdown(input: String, linkColor: Color, codeBg: Color): AnnotatedString {
+private fun buildInlineMarkdown(
+    input: String,
+    linkColor: Color,
+    codeBg: Color,
+    onLinkClick: (String) -> Unit
+): AnnotatedString {
     val cleaned = input.replace(REGEX_INLINE_IMAGE, "").trim()
     return buildAnnotatedString {
-        appendInlineMarkdown(cleaned, linkColor, codeBg, depth = 0)
+        appendInlineMarkdown(cleaned, linkColor, codeBg, onLinkClick, depth = 0)
     }
 }
 
@@ -512,6 +610,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
     text: String,
     linkColor: Color,
     codeBg: Color,
+    onLinkClick: (String) -> Unit,
     depth: Int
 ) {
     if (depth > MAX_INLINE_DEPTH) {
@@ -568,18 +667,33 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
                 if (closeParen != -1) {
                     val label = text.substring(idx + 1, closeBracket)
                     val url = text.substring(closeBracket + 2, closeParen).trim()
+                    val isSupportedLink = url.startsWith("http://", ignoreCase = true) ||
+                        url.startsWith("https://", ignoreCase = true) ||
+                        url.startsWith("mailto:", ignoreCase = true)
                     val start = length
-                    appendInlineMarkdown(label, linkColor, codeBg, depth + 1)
-                    if (length > start) {
-                        addStyle(
-                            SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
-                            start,
-                            length
+                    if (isSupportedLink) {
+                        val linkStyles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline
+                            )
                         )
-                        if (url.startsWith("http://", ignoreCase = true) ||
-                            url.startsWith("https://", ignoreCase = true)
-                        ) {
-                            addStringAnnotation("URL", url, start, length)
+                        val linkAnnotation = LinkAnnotation.Url(
+                            url = url,
+                            styles = linkStyles,
+                            linkInteractionListener = { onLinkClick(url) }
+                        )
+                        pushLink(linkAnnotation)
+                        appendInlineMarkdown(label, linkColor, codeBg, onLinkClick, depth + 1)
+                        pop()
+                    } else {
+                        appendInlineMarkdown(label, linkColor, codeBg, onLinkClick, depth + 1)
+                        if (length > start) {
+                            addStyle(
+                                SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                                start,
+                                length
+                            )
                         }
                     }
                     idx = closeParen + 1
@@ -598,7 +712,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 3, delim, requireWord)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 3, end), linkColor, codeBg, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 3, end), linkColor, codeBg, onLinkClick, depth + 1)
                 addStyle(
                     SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic),
                     start,
@@ -616,7 +730,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 2, delim, requireWord)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, onLinkClick, depth + 1)
                 addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, length)
                 idx = end + 2
                 continue
@@ -628,7 +742,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 2, "~~", requireWordBoundary = false)
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 2, end), linkColor, codeBg, onLinkClick, depth + 1)
                 addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), start, length)
                 idx = end + 2
                 continue
@@ -641,7 +755,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
             val end = findClosingDelimiter(text, idx + 1, delim, requireWordBoundary = ch == '_')
             if (end != -1) {
                 val start = length
-                appendInlineMarkdown(text.substring(idx + 1, end), linkColor, codeBg, depth + 1)
+                appendInlineMarkdown(text.substring(idx + 1, end), linkColor, codeBg, onLinkClick, depth + 1)
                 addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, length)
                 idx = end + 1
                 continue
