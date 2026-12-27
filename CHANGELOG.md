@@ -5,6 +5,18 @@ All notable changes to **DoctorLestrange** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-27
+
+### Fixed
+- **Accent Color Consistency Across Custom Themes**: Derived `secondary`, `secondaryContainer`, and `onSecondaryContainer` from the selected accent color in Dark Graphite, AMOLED Obsidian, Editorial Daylight, and Terminal Phosphor so navigation bar/rail indicators, filter chips, and Material 3 controls now respect the user's accent instead of defaulting to green.
+- **Terminal Phosphor Cobalt Override**: Removed the special-case override that forced Cobalt to phosphor green in Terminal Phosphor (and its mini swatch in Settings), so all 6 accent swatches apply accurately.
+- **Opaque Tonal Containers & Contrast**: Replaced translucent alpha container roles (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`, `errorContainer`) with opaque surface-tinted containers meeting WCAG AA (≥ 4.5:1) contrast across every theme and accent combination.
+- **Primary CTAs & Card Accents**: Switched primary actions and non-status accents—`Open App` and installed app icon badges in App Store, `OFFICIAL HUB` pill/border/CTA and web app cards in Web Apps, `Launch Web App` in Repo Detail, and quick-launch web app icons and stats accents on Home—from hardcoded semantic green (`statusLive` / `StatusLiveDark`) to Material 3 `primary` / `primaryContainer`. Reserved green strictly for semantic status indicators (installed, verified SHA-256, live dots, tips, and authenticated quota).
+- **Material You Clarity in Settings**: Kept Material You 100% driven by device wallpaper colors while dimming the accent swatches with a clear note explaining when they are overridden.
+
+### Tests
+- Expanded `ThemeContrastTest` to verify accent propagation, opaque tonal containers, and WCAG AA (≥ 4.5:1) contrast across every theme mode and accent preset.
+
 ## [0.1.1] - 2026-12-27
 
 ### Added
