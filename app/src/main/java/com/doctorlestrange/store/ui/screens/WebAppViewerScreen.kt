@@ -182,7 +182,7 @@ fun WebAppViewerScreen(
         val uri = runCatching { currentUrl.orEmpty().toUri() }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
-        return scheme == "https" && host.isNotBlank() && (
+        return scheme == "https" && uri.userInfo == null && host.isNotBlank() && (
             host == targetHost || host == "doctorlestrange.github.io"
             )
     }
@@ -577,6 +577,10 @@ fun WebAppViewerScreen(
                                     fileChooserParams: FileChooserParams?
                                 ): Boolean {
                                     if (filePathCallback == null) return false
+                                    if (webView !== webViewRef) {
+                                        filePathCallback.onReceiveValue(null)
+                                        return true
+                                    }
                                     // Always cancel any prior unresolved callback so <input type="file"> never locks up.
                                     pendingFileCallback?.onReceiveValue(null)
                                     pendingFileCallback = filePathCallback
@@ -599,6 +603,10 @@ fun WebAppViewerScreen(
                                     result: JsResult?
                                 ): Boolean {
                                     if (result == null) return false
+                                    if (view !== webViewRef) {
+                                        result.cancel()
+                                        return true
+                                    }
                                     activeJsDialog?.cancel()
                                     activeJsDialog = JsDialogRequest.Alert(
                                         message = message.orEmpty(),
@@ -615,6 +623,10 @@ fun WebAppViewerScreen(
                                     result: JsResult?
                                 ): Boolean {
                                     if (result == null) return false
+                                    if (view !== webViewRef) {
+                                        result.cancel()
+                                        return true
+                                    }
                                     activeJsDialog?.cancel()
                                     activeJsDialog = JsDialogRequest.Confirm(
                                         message = message.orEmpty(),
@@ -632,6 +644,10 @@ fun WebAppViewerScreen(
                                     result: JsPromptResult?
                                 ): Boolean {
                                     if (result == null) return false
+                                    if (view !== webViewRef) {
+                                        result.cancel()
+                                        return true
+                                    }
                                     activeJsDialog?.cancel()
                                     activeJsDialog = JsDialogRequest.Prompt(
                                         message = message.orEmpty(),
