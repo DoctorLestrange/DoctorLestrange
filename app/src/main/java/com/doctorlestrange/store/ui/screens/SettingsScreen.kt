@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -120,6 +122,74 @@ fun SettingsScreen(
     var tokenVisible by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var confirmClearApks by remember { mutableStateOf(false) }
+    var showTokenGuide by remember { mutableStateOf(false) }
+
+    if (showTokenGuide) {
+        AlertDialog(
+            onDismissRequest = { showTokenGuide = false },
+            title = { Text("Get a GitHub Token") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TokenGuideStep(
+                        number = "1",
+                        text = "Open GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens."
+                    )
+                    TokenGuideStep(
+                        number = "2",
+                        text = "Select Generate new token, name it (e.g. DoctorLestrange), and choose an expiration."
+                    )
+                    TokenGuideStep(
+                        number = "3",
+                        text = "Keep Repository access on Public repositories (read-only) — no extra scopes are needed."
+                    )
+                    TokenGuideStep(
+                        number = "4",
+                        text = "Click Generate token, copy the github_pat_… string, and paste it here."
+                    )
+                    Text(
+                        text = "Stored only on this device. You can revoke it anytime in GitHub settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onOpenExternal("https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens")
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Read GitHub Docs guide",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showTokenGuide = false
+                    onOpenExternal("https://github.com/settings/personal-access-tokens/new")
+                }) {
+                    Text("Open GitHub")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTokenGuide = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 
     if (confirmClearCache) {
         AlertDialog(
@@ -539,7 +609,32 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    haptics.tap()
+                                    showTokenGuide = true
+                                }
+                                .padding(vertical = 4.dp, horizontal = 2.dp)
+                                .testTag("settings_token_guide_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "How to get a token",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = tokenDraft,
                             onValueChange = { tokenDraft = it },
@@ -717,6 +812,26 @@ private fun ThemeMiniSwatch(mode: AppThemeMode, accentPreset: AppAccentPreset) {
                     .background(accent)
             )
         }
+    }
+}
+
+@Composable
+private fun TokenGuideStep(number: String, text: String) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "$number.",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
