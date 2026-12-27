@@ -5,6 +5,22 @@ All notable changes to **DoctorLestrange** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-27
+
+### Added
+- **HTML-in-Markdown Rendering**: Full rendering support for HTML tables (including alignment, `<thead>`/`<tbody>`, nested lists, and inline formatting), `<details>`/`<summary>` collapsible sections, `<pre><code>` blocks, lists, headings, blockquotes, links, and HTML entities inside repository READMEs.
+
+### Changed
+- **Performance & Responsiveness**:
+  - Hoisted and cached Markdown parser regexes (`ConcurrentHashMap` for open-tag regexes) to eliminate repeated compilation during README parsing.
+  - Moved Markdown block parsing and release asset JSON mapping off the main thread in `RepoDetailViewModel`, caching parsed results across unrelated loading-flag emissions.
+  - Kept `InlineMarkdownText` link callbacks stable via `rememberUpdatedState` so `AnnotatedString` is not rebuilt on lambda identity changes.
+  - Added Room index on `releases(repoId)` (`MIGRATION_2_3`, database v3) and marked `ReleaseEntity` as `@Immutable` for faster queries and Compose skipping.
+
+### Fixed
+- **Repo Detail Reliability**: Surfaced release-fetch errors clearly in the Releases tab and refined documentation link and version handling.
+- **WebView Stability**: Guarded JavaScript dialogs and file chooser callbacks against stale or detached WebView instances.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added
