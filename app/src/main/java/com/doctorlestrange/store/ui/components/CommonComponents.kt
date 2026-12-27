@@ -231,27 +231,37 @@ fun SyncBanner(
 ) {
     if (state is SyncBannerState.None) return
     val studio = LocalStudioColors.current
-    val (icon, tint, title, subtitle, showTokenAction) = when (state) {
-        is SyncBannerState.RateLimited -> BannerData(
-            Icons.Outlined.HourglassTop,
-            studio.statusUpdate,
-            "Rate Limit Reached",
-            "${state.message} Resets in ${Formatters.formatResetCountdown(state.resetEpochSeconds)}.",
-            true
-        )
+    val (icon, tint, title, subtitle, resetText, showTokenAction) = when (state) {
+        is SyncBannerState.RateLimited -> {
+            val resetLabel = if (state.resetEpochSeconds > 0L) {
+                "Resets in ${Formatters.formatResetCountdown(state.resetEpochSeconds)}"
+            } else {
+                null
+            }
+            BannerData(
+                icon = Icons.Outlined.HourglassTop,
+                tint = studio.statusUpdate,
+                title = "Rate Limit Reached",
+                subtitle = state.message.trim(),
+                resetText = resetLabel,
+                showTokenAction = true
+            )
+        }
         is SyncBannerState.Offline -> BannerData(
-            Icons.Outlined.CloudOff,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            "Offline Mode",
-            state.message,
-            false
+            icon = Icons.Outlined.CloudOff,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            title = "Offline Mode",
+            subtitle = state.message.trim(),
+            resetText = null,
+            showTokenAction = false
         )
         is SyncBannerState.Error -> BannerData(
-            Icons.Outlined.ErrorOutline,
-            studio.statusError,
-            "Sync Issue",
-            state.message,
-            false
+            icon = Icons.Outlined.ErrorOutline,
+            tint = studio.statusError,
+            title = "Sync Issue",
+            subtitle = state.message.trim(),
+            resetText = null,
+            showTokenAction = false
         )
         SyncBannerState.None -> return
     }
@@ -260,69 +270,109 @@ fun SyncBanner(
         modifier = modifier
             .fillMaxWidth()
             .testTag("sync_banner"),
-        containerColor = tint.copy(alpha = 0.09f),
-        borderColor = tint.copy(alpha = 0.35f),
-        contentPadding = PaddingValues(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 10.dp)
+        containerColor = tint.copy(alpha = 0.10f),
+        borderColor = tint.copy(alpha = 0.38f),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(tint.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (resetText != null) {
+                        Text(
+                            text = resetText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tint
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss alert",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
                 modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = onRetry,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    .fillMaxWidth()
+                    .padding(start = 50.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(10.dp),
+                    color = tint.copy(alpha = 0.16f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                             tint = tint
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text("Retry", color = tint, style = MaterialTheme.typography.labelLarge)
                     }
-                    if (showTokenAction) {
-                        TextButton(
-                            onClick = onOpenSettings,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                "Add Token",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
+                }
+                if (showTokenAction) {
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "Add Token",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
                     }
                 }
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Dismiss alert",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -333,6 +383,7 @@ private data class BannerData(
     val tint: Color,
     val title: String,
     val subtitle: String,
+    val resetText: String?,
     val showTokenAction: Boolean
 )
 

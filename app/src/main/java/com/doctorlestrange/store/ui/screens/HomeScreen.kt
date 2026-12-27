@@ -423,56 +423,64 @@ fun HomeScreen(
             }
 
             // Updates Available Banner
-            item {
-                AnimatedVisibility(
-                    visible = uiState.homeStats.updatesCount > 0,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    StudioCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 840.dp)
-                            .testTag("updates_alert_banner"),
-                        onClick = { onNavigateToStore(StoreFilter.UPDATES) },
-                        containerColor = studio.statusUpdate.copy(alpha = 0.12f),
-                        borderColor = studio.statusUpdate.copy(alpha = 0.42f)
+            if (uiState.homeStats.updatesCount > 0) {
+                item {
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(),
+                        exit = fadeOut()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        StudioCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 840.dp)
+                                .testTag("updates_alert_banner"),
+                            onClick = { onNavigateToStore(StoreFilter.UPDATES) },
+                            containerColor = studio.statusUpdate.copy(alpha = 0.12f),
+                            borderColor = studio.statusUpdate.copy(alpha = 0.42f),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(studio.statusUpdate.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(studio.statusUpdate.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = studio.statusUpdate,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "${uiState.homeStats.updatesCount} app update${if (uiState.homeStats.updatesCount > 1) "s" else ""} ready",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Newer GitHub releases detected for your installed apps.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = null,
                                     tint = studio.statusUpdate,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${uiState.homeStats.updatesCount} app update${if (uiState.homeStats.updatesCount > 1) "s" else ""} ready",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Newer GitHub releases detected for your installed apps.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                tint = studio.statusUpdate
-                            )
                         }
                     }
                 }
