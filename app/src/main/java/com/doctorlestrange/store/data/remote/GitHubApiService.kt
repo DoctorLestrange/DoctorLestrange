@@ -10,7 +10,8 @@ interface GitHubApiService {
     @GET("users/{username}")
     suspend fun getUser(
         @Path("username") username: String,
-        @Header("If-None-Match") eTag: String? = null
+        @Header("If-None-Match") eTag: String? = null,
+        @Header("Cache-Control") cacheControl: String? = null
     ): Response<GitHubUserDto>
 
     @GET("user")
@@ -25,14 +26,16 @@ interface GitHubApiService {
         @Query("page") page: Int = 1,
         @Query("sort") sort: String = "updated",
         @Query("type") type: String = "owner",
-        @Header("If-None-Match") eTag: String? = null
+        @Header("If-None-Match") eTag: String? = null,
+        @Header("Cache-Control") cacheControl: String? = null
     ): Response<List<GitHubRepoDto>>
 
     @GET("repos/{owner}/{repo}/releases")
     suspend fun getReleases(
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Query("per_page") perPage: Int = 10
+        @Query("per_page") perPage: Int = 10,
+        @Header("Cache-Control") cacheControl: String? = null
     ): Response<List<GitHubReleaseDto>>
 
     @GET("repos/{owner}/{repo}/readme")

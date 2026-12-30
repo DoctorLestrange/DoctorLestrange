@@ -206,4 +206,36 @@ class RepositoryHelpersTest {
 
         assertEquals(listOf(changedApk.id, neverScanned.id), candidates.map { it.id })
     }
+
+    @Test
+    fun forceRefreshChecksLikelyAndroidReposEvenBeforeFirstApkAndTieBreaksOldestFirst() {
+        val now = 10_000_000L
+        val newestFetch = now - 2 * 60_000L
+        val olderFetch = now - 15 * 60_000L
+
+        val syncubus = sampleRepo(1L, "Syncubus", language = "Kotlin", hasApkAsset = true)
+        val clockBlock = sampleRepo(2L, "ClockBlock", language = "Kotlin", hasApkAsset = true)
+        val brandNewKotlinApp = sampleRepo(3L, "FreshKotlinApp", language = "Kotlin", hasApkAsset = false)
+        val unchangedWeb = (4L..20L).map { id ->
+            sampleRepo(id, "StaticSite$id", language = "HTML", hasApkAsset = false)
+        }
+        val allRepos = listOf(syncubus, clockBlock, brandNewKotlinApp) + unchangedWeb
+        val lastFetched = allRepos.associate { it.id to newestFetch }.toMutableMap().apply {
+            this[clockBlock.id] = olderFetch
+        }
+
+        // ClockBlock and Syncubus tie on priority score (160), so ClockBlock (older fetch) must go first.
+        // Brand-new Kotlin repo (no APK yet) must also be checked in case CI published after pushed_at.
+        val candidates = GitHubRepository.selectReleaseCandidates(
+            allRepos = allRepos,
+            lastFetchedByRepo = lastFetched,
+            changedRepoIds = emptySet(),
+            now = now,
+            scanMode = ReleaseScanMode.FORCE_REFRESH,
+            isAuthenticated = false,
+            budget = allRepos.size
+        )
+
+        assertEquals(listOf(clockBlock.id, syncubus.id, brandNewKotlinApp.id), candidates.map { it.id })
+    }
 }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -30,7 +31,9 @@ import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 sealed class SyncOutcome {
     data object Success : SyncOutcome()
@@ -189,11 +192,13 @@ class GitHubRepository(
                 }
 
                 // 1. Fetch profile and first page of repositories concurrently to cut cold-sync latency in half
+                val cacheControl = if (forceRefresh) "no-cache" else null
                 val (profileResp, reposResp) = coroutineScope {
                     val profileDeferred = async {
                         client.api.getUser(
                             username = GitHubClient.GITHUB_USERNAME,
-                            eTag = if (forceRefresh) null else existingProfile?.eTag
+                            eTag = if (forceRefresh) null else existingProfile?.eTag,
+                            cacheControl = cacheControl
                         )
                     }
                     val reposDeferred = async {
@@ -203,7 +208,8 @@ class GitHubRepository(
                             page = 1,
                             sort = "updated",
                             type = "owner",
-                            eTag = reposETag
+                            eTag = reposETag,
+                            cacheControl = cacheControl
                         )
                     }
                     profileDeferred.await() to reposDeferred.await()
@@ -246,6 +252,9 @@ class GitHubRepository(
 
                 // 2. Process repositories response (conditional ETag + pagination when >100 repos)
                 var changedRepoIds: Set<Long> = emptySet()
+                var reposToVerifyPages: List<RepoEntity> = emptyList()
+                val lastPagesVerify = syncMetaDao.get(KEY_PAGES_VERIFIED_AT)?.value?.toLongOrNull() ?: 0L
+                val pagesVerifyExpired = (now - lastPagesVerify) > PAGES_VERIFY_TTL_MS
                 if (reposResp.code() == 401) {
                     return@withLock SyncOutcome.Error("GitHub token is invalid or expired (HTTP 401). Update or clear it in Settings.")
                 }
@@ -268,7 +277,8 @@ class GitHubRepository(
                             page = nextPage,
                             sort = "updated",
                             type = "owner",
-                            eTag = null
+                            eTag = null,
+                            cacheControl = cacheControl
                         )
                         if (isRateLimitResponse(pageResp)) {
                             val reset = pageResp.headers()["X-RateLimit-Reset"]?.toLongOrNull()
@@ -322,22 +332,42 @@ class GitHubRepository(
                             lastSyncedAt = now
                         )
                     }
-                    val verified = verifyCandidatePages(mapped)
-                    changedRepoIds = verified
+                    changedRepoIds = mapped
                         .filter { item ->
                             val old = existingById[item.id]
                             old == null || old.pushedAt != item.pushedAt || old.updatedAt != item.updatedAt
                         }
                         .map { it.id }
                         .toSet()
+
+                    // Decide which Pages URLs actually need probing AFTER releases are checked so
+                    // external github.io probes never delay app update detection on Home refresh.
+                    reposToVerifyPages = if (needsClassificationRefresh || pagesVerifyExpired) {
+                        mapped.filter { it.isWebApp }
+                    } else {
+                        mapped.filter { item ->
+                            val old = existingById[item.id]
+                            item.isWebApp && (old == null || !oldHomepageSame(old, item))
+                        }
+                    }
+
                     // Re-read fresh DB state inside transaction so pin/launch/release updates
-                    // made while probing Pages URLs are never overwritten by stale snapshots.
+                    // are never overwritten by stale snapshots.
                     db.withTransaction {
                         val freshById = repoDao.getAllRepos().associateBy { it.id }
-                        val merged = verified.map { item ->
+                        val merged = mapped.map { item ->
                             val fresh = freshById[item.id]
                             if (fresh != null) {
+                                // Preserve a previously-verified unreachable Pages flag until re-probed
+                                // (unless the repo's homepage/hasPages changed or verification TTL expired).
+                                val shouldKeepFreshPages = !needsClassificationRefresh &&
+                                    !pagesVerifyExpired &&
+                                    item.hasPages &&
+                                    !fresh.hasPages &&
+                                    oldHomepageSame(existingById[item.id], item)
                                 item.copy(
+                                    hasPages = if (shouldKeepFreshPages) false else item.hasPages,
+                                    pagesUrl = if (shouldKeepFreshPages) null else item.pagesUrl,
                                     isPinned = fresh.isPinned,
                                     lastLaunchedAt = fresh.lastLaunchedAt,
                                     latestReleaseTag = fresh.latestReleaseTag,
@@ -362,27 +392,39 @@ class GitHubRepository(
                     }
                 } else if (reposResp.code() == 304) {
                     if (needsClassificationRefresh && existingRepos.isNotEmpty()) {
-                        val verified = verifyCandidatePages(existingRepos)
-                        db.withTransaction {
-                            verified.forEachIndexed { idx, updated ->
-                                val original = existingRepos[idx]
-                                if (updated.hasPages != original.hasPages || updated.pagesUrl != original.pagesUrl) {
-                                    repoDao.updatePagesStatus(updated.id, updated.hasPages, updated.pagesUrl)
-                                }
-                            }
-                            syncMetaDao.upsert(SyncMetaEntity(KEY_PAGES_SCHEMA_VERSION, PAGES_SCHEMA_VERSION, now))
-                            syncMetaDao.upsert(SyncMetaEntity(KEY_LAST_SYNC, now.toString(), now))
-                        }
+                        reposToVerifyPages = existingRepos.filter { it.isWebApp }
                     }
                 } else {
                     return@withLock SyncOutcome.Error("Unable to load repositories (HTTP ${reposResp.code()}).")
                 }
 
-                // 3. Release discovery honors manual Home refresh and changed repo timestamps
-                syncReleasesSmartUnlocked(
+                // 3. Check releases immediately before optional Pages URL probes
+                val releaseOutcome = syncReleasesSmartUnlocked(
                     scanMode = if (forceRefresh) ReleaseScanMode.FORCE_REFRESH else ReleaseScanMode.SMART,
                     changedRepoIds = changedRepoIds
                 )
+
+                // 4. Probe GitHub Pages URLs only when new/changed/expired, without delaying update detection
+                if (reposToVerifyPages.isNotEmpty()) {
+                    val verified = verifyCandidatePages(reposToVerifyPages)
+                    db.withTransaction {
+                        verified.forEachIndexed { idx, updated ->
+                            val original = reposToVerifyPages[idx]
+                            if (updated.hasPages != original.hasPages || updated.pagesUrl != original.pagesUrl) {
+                                repoDao.updatePagesStatus(updated.id, updated.hasPages, updated.pagesUrl)
+                            }
+                        }
+                        if (needsClassificationRefresh || pagesVerifyExpired) {
+                            syncMetaDao.upsert(SyncMetaEntity(KEY_PAGES_SCHEMA_VERSION, PAGES_SCHEMA_VERSION, now))
+                            syncMetaDao.upsert(SyncMetaEntity(KEY_PAGES_VERIFIED_AT, now.toString(), now))
+                        }
+                    }
+                } else if (needsClassificationRefresh || pagesVerifyExpired) {
+                    syncMetaDao.upsert(SyncMetaEntity(KEY_PAGES_SCHEMA_VERSION, PAGES_SCHEMA_VERSION, now))
+                    syncMetaDao.upsert(SyncMetaEntity(KEY_PAGES_VERIFIED_AT, now.toString(), now))
+                }
+
+                releaseOutcome
             } catch (e: IOException) {
                 SyncOutcome.Offline(
                     if (existingRepos.isEmpty()) {
@@ -417,11 +459,8 @@ class GitHubRepository(
         val limitState = client.rateLimit.value
         val isAuthenticated = limitState.isAuthenticated || limitState.limit > 100
         val now = System.currentTimeMillis()
-        val lastFetchedByRepo = if (scanMode == ReleaseScanMode.FORCE_ALL || (scanMode == ReleaseScanMode.FORCE_REFRESH && isAuthenticated)) {
-            emptyMap()
-        } else {
-            releaseDao.getLatestFetchedTimes().associate { it.repoId to it.lastFetchedAt }
-        }
+        // Always load fetch timestamps so tie-breaking rotates oldest-checked repos first under tight quota.
+        val lastFetchedByRepo = releaseDao.getLatestFetchedTimes().associate { it.repoId to it.lastFetchedAt }
 
         val eligibleCandidates = selectReleaseCandidates(
             allRepos = allRepos,
@@ -437,7 +476,7 @@ class GitHubRepository(
         val budget = if (isAuthenticated) {
             eligibleCandidates.size
         } else {
-            val safeRemaining = (limitState.remaining - 8).coerceAtLeast(0)
+            val safeRemaining = (limitState.remaining - UNAUTH_QUOTA_RESERVE).coerceAtLeast(0)
             when (scanMode) {
                 ReleaseScanMode.FORCE_ALL,
                 ReleaseScanMode.FORCE_REFRESH -> safeRemaining.coerceAtMost(eligibleCandidates.size)
@@ -455,23 +494,37 @@ class GitHubRepository(
         }
 
         val candidates = eligibleCandidates.take(budget)
+        val skippedUrgent = eligibleCandidates
+            .drop(budget)
+            .any { it.hasApkAsset || it.id in changedRepoIds }
+        val cacheControl = if (scanMode != ReleaseScanMode.SMART) "no-cache" else null
 
-        // Bounded concurrency speeds up release checks ~3-4x while batching Room writes into one transaction
-        // so the UI only recomputes once instead of per-repository during startup sync.
-        val semaphore = Semaphore(4)
+        // Lower concurrency (2) avoids GitHub secondary rate-limit bursts and mobile socket drops
+        // while batching Room writes into one transaction.
+        val semaphore = Semaphore(2)
         val hitRateLimitReset = AtomicLong(-1L)
+        val failedCount = AtomicInteger(0)
+        val firstFailure = AtomicReference<SyncOutcome?>(null)
         val fetchedUpdates = coroutineScope {
             candidates.map { repo ->
                 async {
                     semaphore.withPermit {
                         if (hitRateLimitReset.get() >= 0L) return@withPermit null
-                        if (client.rateLimit.value.remaining <= 2 && client.rateLimit.value.lastUpdatedAt > 0L) {
+                        if (!isAuthenticated && client.rateLimit.value.remaining <= 2 && client.rateLimit.value.lastUpdatedAt > 0L) {
                             hitRateLimitReset.compareAndSet(-1L, client.rateLimit.value.resetEpochSeconds.coerceAtLeast(0L))
                             return@withPermit null
                         }
-                        val (result, prepared) = fetchReleasesPrepared(repo)
-                        if (result is SyncOutcome.RateLimited) {
-                            hitRateLimitReset.compareAndSet(-1L, result.resetEpochSeconds.coerceAtLeast(0L))
+                        val (result, prepared) = fetchReleasesPrepared(repo, cacheControl = cacheControl)
+                        when (result) {
+                            is SyncOutcome.RateLimited -> {
+                                hitRateLimitReset.compareAndSet(-1L, result.resetEpochSeconds.coerceAtLeast(0L))
+                            }
+                            is SyncOutcome.Offline,
+                            is SyncOutcome.Error -> {
+                                failedCount.incrementAndGet()
+                                firstFailure.compareAndSet(null, result)
+                            }
+                            SyncOutcome.Success -> Unit
                         }
                         prepared
                     }
@@ -488,18 +541,24 @@ class GitHubRepository(
         }
 
         val limitedReset = hitRateLimitReset.get()
-        return if (limitedReset >= 0L) {
-            SyncOutcome.RateLimited(
+        return when {
+            limitedReset >= 0L -> SyncOutcome.RateLimited(
                 resetEpochSeconds = limitedReset,
                 message = "Rate limit reached during release scan. Cached releases preserved."
             )
-        } else {
-            SyncOutcome.Success
+            skippedUrgent -> SyncOutcome.RateLimited(
+                resetEpochSeconds = limitState.resetEpochSeconds,
+                message = "Low GitHub API quota — some app repos were skipped. Add an optional token in Settings to check all apps."
+            )
+            failedCount.get() > 0 -> firstFailure.get() ?: SyncOutcome.Error(
+                "Some releases could not be refreshed. Pull to retry."
+            )
+            else -> SyncOutcome.Success
         }
     }
 
     suspend fun fetchReleasesForRepo(repo: RepoEntity): SyncOutcome = withContext(Dispatchers.IO) {
-        val (outcome, prepared) = fetchReleasesPrepared(repo)
+        val (outcome, prepared) = fetchReleasesPrepared(repo, cacheControl = "no-cache")
         if (prepared != null) {
             db.withTransaction {
                 applyPreparedReleases(prepared)
@@ -515,30 +574,49 @@ class GitHubRepository(
         val hasApk: Boolean
     )
 
-    private suspend fun fetchReleasesPrepared(repo: RepoEntity): Pair<SyncOutcome, PreparedReleases?> {
-        return try {
-            val resp = client.api.getReleases(GitHubClient.GITHUB_USERNAME, repo.name, perPage = 10)
-            if (resp.code() == 401) {
-                return SyncOutcome.Error("GitHub token is invalid or expired (HTTP 401).") to null
+    private suspend fun fetchReleasesPrepared(
+        repo: RepoEntity,
+        cacheControl: String? = null
+    ): Pair<SyncOutcome, PreparedReleases?> {
+        for (attempt in 0..1) {
+            try {
+                val resp = client.api.getReleases(
+                    owner = GitHubClient.GITHUB_USERNAME,
+                    repo = repo.name,
+                    perPage = 10,
+                    cacheControl = cacheControl
+                )
+                if (resp.code() == 401) {
+                    return SyncOutcome.Error("GitHub token is invalid or expired (HTTP 401).") to null
+                }
+                if (isRateLimitResponse(resp)) {
+                    val reset = resp.headers()["X-RateLimit-Reset"]?.toLongOrNull()
+                        ?: client.rateLimit.value.resetEpochSeconds
+                    return SyncOutcome.RateLimited(reset, "GitHub API rate limit reached.") to null
+                }
+                if (resp.isSuccessful && resp.body() != null) {
+                    val now = System.currentTimeMillis()
+                    val published = resp.body()!!.filterNot { it.draft }
+                    return SyncOutcome.Success to prepareReleases(repo, published, now)
+                }
+                if (attempt == 0 && resp.code() in TRANSIENT_HTTP_CODES) {
+                    delay(350L)
+                    continue
+                }
+                return SyncOutcome.Error("Could not load releases for ${repo.name} (HTTP ${resp.code()}).") to null
+            } catch (e: IOException) {
+                if (attempt == 0) {
+                    delay(350L)
+                    continue
+                }
+                return SyncOutcome.Offline("Offline · Unable to check releases.") to null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return SyncOutcome.Error(e.message ?: "Could not load releases for ${repo.name}.") to null
             }
-            if (isRateLimitResponse(resp)) {
-                val reset = resp.headers()["X-RateLimit-Reset"]?.toLongOrNull()
-                    ?: client.rateLimit.value.resetEpochSeconds
-                return SyncOutcome.RateLimited(reset, "GitHub API rate limit reached.") to null
-            }
-            if (resp.isSuccessful && resp.body() != null) {
-                val now = System.currentTimeMillis()
-                val published = resp.body()!!.filterNot { it.draft }
-                return SyncOutcome.Success to prepareReleases(repo, published, now)
-            }
-            SyncOutcome.Error("Could not load releases (HTTP ${resp.code()}).") to null
-        } catch (e: IOException) {
-            SyncOutcome.Offline("Offline · Unable to check releases.") to null
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SyncOutcome.Error(e.message ?: "Could not load releases.") to null
         }
+        return SyncOutcome.Error("Could not load releases for ${repo.name}.") to null
     }
 
     private fun prepareReleases(repo: RepoEntity, dtos: List<GitHubReleaseDto>, now: Long): PreparedReleases {
@@ -802,9 +880,41 @@ class GitHubRepository(
         private const val KEY_LAST_SYNC = "last_sync_at"
         private const val KEY_TOKEN_OWNER = "token_owner"
         private const val KEY_PAGES_SCHEMA_VERSION = "pages_schema_version"
+        private const val KEY_PAGES_VERIFIED_AT = "pages_verified_at"
         private const val PAGES_SCHEMA_VERSION = "v3_verified_live_pages"
+        private const val PAGES_VERIFY_TTL_MS = 6 * 60 * 60_000L
+        private const val UNAUTH_QUOTA_RESERVE = 4
+        private val TRANSIENT_HTTP_CODES = setOf(500, 502, 503, 504)
         internal const val RELEASE_STALE_MS = 60 * 60_000L
         private const val SMALL_ACCOUNT_FORCE_ALL_LIMIT = 15
+
+        private fun oldHomepageSame(old: RepoEntity?, current: RepoEntity): Boolean =
+            old != null && old.homepage == current.homepage && old.pagesUrl == current.pagesUrl
+
+        internal fun isLikelyAppRepo(repo: RepoEntity): Boolean {
+            if (repo.hasApkAsset) return true
+            val nameLower = repo.name.lowercase()
+            val descLower = repo.description.lowercase()
+            if (nameLower.contains("android") || descLower.contains("android") || descLower.contains("apk")) return true
+            if (repo.language.equals("Kotlin", true) || repo.language.equals("Java", true)) return true
+            return repo.topics.any {
+                it.contains("android", true) || it.contains("app", true) || it.contains("apk", true)
+            }
+        }
+
+        private fun repoReleasePriorityScore(repo: RepoEntity, changedRepoIds: Set<Long>): Int {
+            val nameLower = repo.name.lowercase()
+            val descLower = repo.description.lowercase()
+            var score = 0
+            if (repo.hasApkAsset) score += 100
+            if (repo.id in changedRepoIds) score += 100
+            if (nameLower.contains("android") || descLower.contains("android") || descLower.contains("apk")) score += 80
+            if (repo.language.equals("Kotlin", true) || repo.language.equals("Java", true)) score += 60
+            if (repo.topics.any { it.contains("android", true) || it.contains("app", true) || it.contains("apk", true) }) score += 50
+            if (repo.language.equals("Rust", true)) score += 30
+            if (!repo.latestReleaseTag.isNullOrBlank()) score += 20
+            return score
+        }
 
         internal fun selectReleaseCandidates(
             allRepos: List<RepoEntity>,
@@ -818,19 +928,11 @@ class GitHubRepository(
         ): List<RepoEntity> {
             if (allRepos.isEmpty() || budget <= 0) return emptyList()
 
-            val prioritized = allRepos.sortedByDescending { repo ->
-                val nameLower = repo.name.lowercase()
-                val descLower = repo.description.lowercase()
-                var score = 0
-                if (repo.hasApkAsset) score += 100
-                if (repo.id in changedRepoIds) score += 100
-                if (nameLower.contains("android") || descLower.contains("android") || descLower.contains("apk")) score += 80
-                if (repo.language.equals("Kotlin", true) || repo.language.equals("Java", true)) score += 60
-                if (repo.topics.any { it.contains("android", true) || it.contains("app", true) || it.contains("apk", true) }) score += 50
-                if (repo.language.equals("Rust", true)) score += 30
-                if (!repo.latestReleaseTag.isNullOrBlank()) score += 20
-                score
-            }
+            val prioritized = allRepos.sortedWith(
+                compareByDescending<RepoEntity> { repoReleasePriorityScore(it, changedRepoIds) }
+                    .thenBy { lastFetchedByRepo[it.id] ?: 0L }
+                    .thenByDescending { it.pushedAt }
+            )
 
             val bypassCacheForAll = when (scanMode) {
                 ReleaseScanMode.FORCE_ALL -> true
@@ -843,7 +945,7 @@ class GitHubRepository(
             } else {
                 prioritized.filter { repo ->
                     if (repo.id in changedRepoIds) return@filter true
-                    if (scanMode == ReleaseScanMode.FORCE_REFRESH && repo.hasApkAsset) return@filter true
+                    if (scanMode == ReleaseScanMode.FORCE_REFRESH && isLikelyAppRepo(repo)) return@filter true
                     val lastFetched = lastFetchedByRepo[repo.id]
                     lastFetched == null || (now - lastFetched) > staleThresholdMs
                 }
