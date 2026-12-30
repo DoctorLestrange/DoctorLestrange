@@ -5,6 +5,17 @@ All notable changes to **DoctorLestrange** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4] - 2026-12-30
+
+### Fixed
+- **Home Refresh Detects App Updates Immediately**: Manual refresh from **Home** (and **Web Apps**) now triggers release discovery (`ReleaseScanMode.FORCE_REFRESH`) instead of unconditionally skipping repos cached within the last 60 minutes. Authenticated users and accounts with ≤ 15 non-fork repos check every repo; unauthenticated larger accounts always force-check APK, changed, never-scanned, and stale repos while conserving API quota.
+- **Change-Aware Smart Sync**: Tracked `pushedAt`/`updatedAt` changes against cached repository entries so cold-launch syncs immediately re-check repos with new pushes or releases even inside the 60-minute cache window.
+- **Queued Manual Refresh During Startup**: Prevented a manual pull-to-refresh on Home from being silently dropped when the initial startup sync is still in flight (`pendingForceRefresh`).
+- **False Rate-Limit Warning Prevention**: Checked whether any release candidates actually need fetching before returning a low-quota rate-limit banner.
+
+### Tests
+- Added `RepositoryHelpersTest` coverage for `FORCE_REFRESH` (unauthenticated large, authenticated, and small accounts) and `SMART` change-aware candidate selection.
+
 ## [0.1.3] - 2026-12-27
 
 *Bugfix release.*

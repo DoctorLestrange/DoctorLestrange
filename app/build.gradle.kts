@@ -16,7 +16,7 @@ val keystoreProps = Properties().apply {
 val resolvedVersionName = (
   providers.gradleProperty("versionName").orNull
     ?: System.getenv("VERSION_NAME")
-    ?: "0.1.3"
+    ?: "0.1.4"
 ).trim().removePrefix("v").removePrefix("V")
 
 require(resolvedVersionName.isNotBlank()) { "versionName must not be blank" }
@@ -24,7 +24,7 @@ require(resolvedVersionName.isNotBlank()) { "versionName must not be blank" }
 val resolvedVersionCode = (
   providers.gradleProperty("versionCode").orNull
     ?: System.getenv("VERSION_CODE")
-    ?: "1039"
+    ?: "1049"
 ).trim().toIntOrNull()
   ?: error("versionCode must be a valid positive integer")
 
