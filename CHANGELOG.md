@@ -5,6 +5,17 @@ All notable changes to **DoctorLestrange** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-30
+
+### Fixed
+- **Non-Blocking Home Refresh**: Committed fetched repositories and ran release discovery before optional GitHub Pages URL probes (now only run for new/changed homepages or after a 6-hour verification TTL), preventing external `github.io` checks from delaying update detection.
+- **Transient Retry & Error Surfacing**: Lowered release fetch concurrency (`Semaphore(2)`), added a single transient retry (350ms backoff) for `IOException` and HTTP `500`/`502`/`503`/`504`, and surfaced partial fetch errors instead of silently returning success.
+- **Quota Rotation & Skip Warnings**: Tie-broke equal priority scores by oldest `lastFetchedAt` first, lowered the unauthenticated quota reserve to 4 requests, and surfaced a rate-limit warning whenever any APK or changed repo is skipped due to quota while preserving fetched updates.
+- **Fresh Manual Refresh Headers & New App Detection**: Sent `Cache-Control: no-cache` on manual refreshes to bypass stale proxy/edge caches, and included likely Android app repos (Kotlin/Java or Android/APK metadata) in `FORCE_REFRESH` so releases published by CI after `pushed_at` are detected right away.
+
+### Tests
+- Added `forceRefreshChecksLikelyAndroidReposEvenBeforeFirstApkAndTieBreaksOldestFirst` in `RepositoryHelpersTest`.
+
 ## [0.1.4] - 2026-12-30
 
 ### Fixed
