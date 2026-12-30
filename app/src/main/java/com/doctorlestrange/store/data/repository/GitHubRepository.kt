@@ -39,6 +39,12 @@ sealed class SyncOutcome {
     data class Error(val message: String) : SyncOutcome()
 }
 
+internal enum class ReleaseScanMode {
+    SMART,
+    FORCE_REFRESH,
+    FORCE_ALL
+}
+
 class GitHubRepository(
     private val db: AppDatabase,
     private val client: GitHubClient
@@ -239,6 +245,7 @@ class GitHubRepository(
                 }
 
                 // 2. Process repositories response (conditional ETag + pagination when >100 repos)
+                var changedRepoIds: Set<Long> = emptySet()
                 if (reposResp.code() == 401) {
                     return@withLock SyncOutcome.Error("GitHub token is invalid or expired (HTTP 401). Update or clear it in Settings.")
                 }
@@ -316,6 +323,13 @@ class GitHubRepository(
                         )
                     }
                     val verified = verifyCandidatePages(mapped)
+                    changedRepoIds = verified
+                        .filter { item ->
+                            val old = existingById[item.id]
+                            old == null || old.pushedAt != item.pushedAt || old.updatedAt != item.updatedAt
+                        }
+                        .map { it.id }
+                        .toSet()
                     // Re-read fresh DB state inside transaction so pin/launch/release updates
                     // made while probing Pages URLs are never overwritten by stale snapshots.
                     db.withTransaction {
@@ -364,8 +378,11 @@ class GitHubRepository(
                     return@withLock SyncOutcome.Error("Unable to load repositories (HTTP ${reposResp.code()}).")
                 }
 
-                // 3. Smart release discovery respecting rate limit budget
-                syncReleasesSmartUnlocked(forceAll = false)
+                // 3. Release discovery honors manual Home refresh and changed repo timestamps
+                syncReleasesSmartUnlocked(
+                    scanMode = if (forceRefresh) ReleaseScanMode.FORCE_REFRESH else ReleaseScanMode.SMART,
+                    changedRepoIds = changedRepoIds
+                )
             } catch (e: IOException) {
                 SyncOutcome.Offline(
                     if (existingRepos.isEmpty()) {
@@ -384,20 +401,51 @@ class GitHubRepository(
 
     suspend fun syncReleasesSmart(forceAll: Boolean): SyncOutcome = withContext(Dispatchers.IO) {
         syncMutex.withLock {
-            syncReleasesSmartUnlocked(forceAll)
+            syncReleasesSmartUnlocked(
+                scanMode = if (forceAll) ReleaseScanMode.FORCE_ALL else ReleaseScanMode.SMART
+            )
         }
     }
 
-    private suspend fun syncReleasesSmartUnlocked(forceAll: Boolean): SyncOutcome {
+    private suspend fun syncReleasesSmartUnlocked(
+        scanMode: ReleaseScanMode,
+        changedRepoIds: Set<Long> = emptySet()
+    ): SyncOutcome {
         val allRepos = repoDao.getAllRepos().filterNot { it.isFork }
         if (allRepos.isEmpty()) return SyncOutcome.Success
 
         val limitState = client.rateLimit.value
-        val budget = if (limitState.isAuthenticated || limitState.limit > 100) {
-            allRepos.size
+        val isAuthenticated = limitState.isAuthenticated || limitState.limit > 100
+        val now = System.currentTimeMillis()
+        val lastFetchedByRepo = if (scanMode == ReleaseScanMode.FORCE_ALL || (scanMode == ReleaseScanMode.FORCE_REFRESH && isAuthenticated)) {
+            emptyMap()
+        } else {
+            releaseDao.getLatestFetchedTimes().associate { it.repoId to it.lastFetchedAt }
+        }
+
+        val eligibleCandidates = selectReleaseCandidates(
+            allRepos = allRepos,
+            lastFetchedByRepo = lastFetchedByRepo,
+            changedRepoIds = changedRepoIds,
+            now = now,
+            scanMode = scanMode,
+            isAuthenticated = isAuthenticated,
+            budget = allRepos.size
+        )
+        if (eligibleCandidates.isEmpty()) return SyncOutcome.Success
+
+        val budget = if (isAuthenticated) {
+            eligibleCandidates.size
         } else {
             val safeRemaining = (limitState.remaining - 8).coerceAtLeast(0)
-            if (forceAll) safeRemaining.coerceAtMost(allRepos.size) else safeRemaining.coerceAtMost(10)
+            when (scanMode) {
+                ReleaseScanMode.FORCE_ALL,
+                ReleaseScanMode.FORCE_REFRESH -> safeRemaining.coerceAtMost(eligibleCandidates.size)
+                ReleaseScanMode.SMART -> {
+                    val urgentCount = eligibleCandidates.count { it.id in changedRepoIds || it.hasApkAsset }
+                    safeRemaining.coerceAtMost(maxOf(10, urgentCount)).coerceAtMost(eligibleCandidates.size)
+                }
+            }
         }
         if (budget <= 0) {
             return SyncOutcome.RateLimited(
@@ -406,37 +454,7 @@ class GitHubRepository(
             )
         }
 
-        // Prioritize repos likely to have Android/desktop releases
-        val now = System.currentTimeMillis()
-        val prioritized = allRepos.sortedByDescending { repo ->
-            val nameLower = repo.name.lowercase()
-            val descLower = repo.description.lowercase()
-            var score = 0
-            if (repo.hasApkAsset) score += 100
-            if (nameLower.contains("android") || descLower.contains("android") || descLower.contains("apk")) score += 80
-            if (repo.language.equals("Kotlin", true) || repo.language.equals("Java", true)) score += 60
-            if (repo.topics.any { it.contains("android", true) || it.contains("app", true) || it.contains("apk", true) }) score += 50
-            if (repo.language.equals("Rust", true)) score += 30
-            if (!repo.latestReleaseTag.isNullOrBlank()) score += 20
-            score
-        }
-
-        val lastFetchedByRepo = if (forceAll) {
-            emptyMap()
-        } else {
-            releaseDao.getLatestFetchedTimes().associate { it.repoId to it.lastFetchedAt }
-        }
-
-        val candidates = if (forceAll) {
-            prioritized.take(budget)
-        } else {
-            prioritized.filter { repo ->
-                val lastFetched = lastFetchedByRepo[repo.id]
-                lastFetched == null || (now - lastFetched) > 60 * 60_000L
-            }.take(budget)
-        }
-
-        if (candidates.isEmpty()) return SyncOutcome.Success
+        val candidates = eligibleCandidates.take(budget)
 
         // Bounded concurrency speeds up release checks ~3-4x while batching Room writes into one transaction
         // so the UI only recomputes once instead of per-repository during startup sync.
@@ -785,6 +803,53 @@ class GitHubRepository(
         private const val KEY_TOKEN_OWNER = "token_owner"
         private const val KEY_PAGES_SCHEMA_VERSION = "pages_schema_version"
         private const val PAGES_SCHEMA_VERSION = "v3_verified_live_pages"
+        internal const val RELEASE_STALE_MS = 60 * 60_000L
+        private const val SMALL_ACCOUNT_FORCE_ALL_LIMIT = 15
+
+        internal fun selectReleaseCandidates(
+            allRepos: List<RepoEntity>,
+            lastFetchedByRepo: Map<Long, Long>,
+            changedRepoIds: Set<Long>,
+            now: Long,
+            scanMode: ReleaseScanMode,
+            isAuthenticated: Boolean,
+            budget: Int,
+            staleThresholdMs: Long = RELEASE_STALE_MS
+        ): List<RepoEntity> {
+            if (allRepos.isEmpty() || budget <= 0) return emptyList()
+
+            val prioritized = allRepos.sortedByDescending { repo ->
+                val nameLower = repo.name.lowercase()
+                val descLower = repo.description.lowercase()
+                var score = 0
+                if (repo.hasApkAsset) score += 100
+                if (repo.id in changedRepoIds) score += 100
+                if (nameLower.contains("android") || descLower.contains("android") || descLower.contains("apk")) score += 80
+                if (repo.language.equals("Kotlin", true) || repo.language.equals("Java", true)) score += 60
+                if (repo.topics.any { it.contains("android", true) || it.contains("app", true) || it.contains("apk", true) }) score += 50
+                if (repo.language.equals("Rust", true)) score += 30
+                if (!repo.latestReleaseTag.isNullOrBlank()) score += 20
+                score
+            }
+
+            val bypassCacheForAll = when (scanMode) {
+                ReleaseScanMode.FORCE_ALL -> true
+                ReleaseScanMode.FORCE_REFRESH -> isAuthenticated || allRepos.size <= SMALL_ACCOUNT_FORCE_ALL_LIMIT
+                ReleaseScanMode.SMART -> false
+            }
+
+            val eligible = if (bypassCacheForAll) {
+                prioritized
+            } else {
+                prioritized.filter { repo ->
+                    if (repo.id in changedRepoIds) return@filter true
+                    if (scanMode == ReleaseScanMode.FORCE_REFRESH && repo.hasApkAsset) return@filter true
+                    val lastFetched = lastFetchedByRepo[repo.id]
+                    lastFetched == null || (now - lastFetched) > staleThresholdMs
+                }
+            }
+            return eligible.take(budget)
+        }
 
         internal fun isRateLimitResponse(
             code: Int,

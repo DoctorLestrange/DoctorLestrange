@@ -435,24 +435,42 @@ class MainViewModel(
         }
     }
 
+    @Volatile
+    private var pendingForceRefresh = false
+
     fun sync(forceRefresh: Boolean, checkOnLaunch: Boolean = false) {
-        if (_isSyncing.value) return
+        if (_isSyncing.value) {
+            if (forceRefresh) pendingForceRefresh = true
+            return
+        }
         viewModelScope.launch {
             _isSyncing.value = true
             try {
-                // Always read persisted settings so an early manual refresh before init finishes
-                // never clobbers a saved GitHub token with empty boot defaults.
-                val cfg = settingsStore.getCurrent()
-                repository.applyToken(cfg.githubToken)
-                val outcome = repository.syncAll(
-                    forceRefresh = forceRefresh,
-                    cacheTtlMinutes = cfg.cacheTtlMinutes,
-                    checkOnLaunch = checkOnLaunch
-                )
-                _syncBanner.value = repository.outcomeToBanner(outcome)
-                lastResumeCheckAt = System.currentTimeMillis()
-                apkStoreManager.autoMatchAndRefreshInstalled(repository.getCachedRepos())
-                refreshCacheSize()
+                var currentForce = forceRefresh
+                var currentCheckOnLaunch = checkOnLaunch
+                while (true) {
+                    // Always read persisted settings so an early manual refresh before init finishes
+                    // never clobbers a saved GitHub token with empty boot defaults.
+                    val cfg = settingsStore.getCurrent()
+                    repository.applyToken(cfg.githubToken)
+                    val outcome = repository.syncAll(
+                        forceRefresh = currentForce,
+                        cacheTtlMinutes = cfg.cacheTtlMinutes,
+                        checkOnLaunch = currentCheckOnLaunch
+                    )
+                    _syncBanner.value = repository.outcomeToBanner(outcome)
+                    lastResumeCheckAt = System.currentTimeMillis()
+                    apkStoreManager.autoMatchAndRefreshInstalled(repository.getCachedRepos())
+                    refreshCacheSize()
+
+                    if (pendingForceRefresh) {
+                        pendingForceRefresh = false
+                        currentForce = true
+                        currentCheckOnLaunch = false
+                    } else {
+                        break
+                    }
+                }
             } finally {
                 _isSyncing.value = false
             }
